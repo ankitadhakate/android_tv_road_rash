@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROAD RASH TV — Multiplayer Arcade</title>
+  <link rel="stylesheet" href="/tv.css" />
+</head>
+<body>
+  <!-- LOBBY SCREEN -->
+  <div id="lobby-screen" class="screen active">
+    <header class="tv-header">
+      <div class="brand">
+        <span class="badge-retro">ANDROID TV · 1–4 PLAYERS</span>
+        <h1>ROAD RASH <span class="accent">TV</span></h1>
+      </div>
+      <div class="header-actions">
+        <button id="btn-mute" class="btn-ghost" title="Toggle Sound (M)">🔊 SOUND ON</button>
+        <div id="conn-pill" class="pill connecting">CONNECTING...</div>
+      </div>
+    </header>
+
+    <main class="lobby-grid">
+      <!-- QR Join Card -->
+      <section class="card qr-card">
+        <h2>JOIN ON YOUR PHONE</h2>
+        <p class="sub">Connect phones to the same Wi-Fi &amp; scan:</p>
+        <div class="qr-frame">
+          <canvas id="qr-canvas" width="230" height="230"></canvas>
+        </div>
+        <div class="url-box" id="controller-url">Loading LAN URL...</div>
+        <p class="hint">No app install required · Works on iPhone &amp; Android</p>
+      </section>
+
+      <!-- Riders & Track Card -->
+      <section class="card setup-card">
+        <div class="section-head">
+          <h2>CONNECTED RIDERS</h2>
+          <span id="rider-count" class="count-badge">0 / 4 READY</span>
+        </div>
+
+        <div id="player-slots" class="slots-grid">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="track-section">
+          <div class="section-head">
+            <h2>SELECT TRACK &amp; LAPS</h2>
+            <div id="laps-selector" class="laps-row">
+              <button class="lap-pill" data-laps="1">1 LAP</button>
+              <button class="lap-pill selected" data-laps="2">2 LAPS</button>
+              <button class="lap-pill" data-laps="3">3 LAPS</button>
+              <button class="lap-pill" data-laps="5">5 LAPS</button>
+            </div>
+          </div>
+          <div id="track-list" class="track-grid">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <button id="btn-start" class="btn-primary" disabled>
+            START MULTIPLAYER RACE
+          </button>
+          <button id="btn-solo" class="btn-secondary">
+            ⌨️ SOLO KEYBOARD TEST
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- RACING SCREEN -->
+  <div id="race-screen" class="screen">
+    <canvas id="game-canvas"></canvas>
+    <div id="race-toast" class="race-toast hidden"></div>
+  </div>
+
+  <!-- RESULTS / PODIUM SCREEN -->
+  <div id="results-screen" class="screen">
+    <div class="results-wrap">
+      <span class="badge-retro">CHECKERED FLAG</span>
+      <h1 id="winner-banner">🏆 WINNER!</h1>
+      <div class="results-card">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>POS</th>
+              <th>RIDER</th>
+              <th>TIME</th>
+              <th>KOs</th>
+              <th>TOP SPEED</th>
+            </tr>
+          </thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </div>
+      <div class="results-actions">
+        <button id="btn-rematch" class="btn-primary">🏁 RACE AGAIN</button>
+        <button id="btn-back-lobby" class="btn-secondary">⬅️ BACK TO LOBBY</button>
+      </div>
+      <p class="hint">Any player can also tap RACE AGAIN on their phone!</p>
+    </div>
+  </div>
+
+  <script src="/js/qr.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/js/track.js"></script>
+  <script src="/js/sprites.js"></script>
+  <script src="/js/engine.js"></script>
+  <script src="/js/tv.js"></script>
+</body>
+</html>

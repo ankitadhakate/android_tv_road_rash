@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Road Rash Controller</title>
+  <link rel="stylesheet" href="/controller.css" />
+</head>
+<body>
+  <!-- 1. JOIN SCREEN -->
+  <div id="join-view" class="view active">
+    <div class="join-card">
+      <div class="logo-mini">ROAD RASH <span>TV</span></div>
+      <h2>MOBILE HANDLEBAR CONTROLLER</h2>
+
+      <label class="field-label" for="rider-name">RIDER NAME</label>
+      <input id="rider-name" type="text" maxlength="10" autocomplete="off" spellcheck="false" />
+
+      <div class="field-label">BIKE LIVERY</div>
+      <div id="color-picker" class="color-row">
+        <button class="swatch active" data-idx="0" style="background:#e62e3d"></button>
+        <button class="swatch" data-idx="1" style="background:#1e88e5"></button>
+        <button class="swatch" data-idx="2" style="background:#2ebd59"></button>
+        <button class="swatch" data-idx="3" style="background:#f59e0b"></button>
+      </div>
+
+      <button id="btn-join" class="btn-big">🏍️ JOIN RACE</button>
+      <div id="join-error" class="err-msg"></div>
+    </div>
+  </div>
+
+  <!-- 2. LOBBY REMOTE VIEW -->
+  <div id="lobby-view" class="view">
+    <div class="lobby-card">
+      <div class="rider-banner" id="lobby-badge">P1 · AXEL</div>
+      <p class="lobby-sub">Connected! Pick a California course or start the race:</p>
+
+      <div class="track-pills" id="phone-tracks">
+        <button class="track-pill active" data-track="0">🌴 PACIFIC COAST</button>
+        <button class="track-pill" data-track="1">🏔️ SIERRA NEVADA</button>
+        <button class="track-pill" data-track="2">🍷 NAPA VALLEY</button>
+        <button class="track-pill" data-track="3">🌃 PENINSULA NIGHT</button>
+      </div>
+
+      <div class="lap-pills" id="phone-laps">
+        <button class="lap-pill-m" data-laps="1">1 LAP</button>
+        <button class="lap-pill-m active" data-laps="2">2 LAPS</button>
+        <button class="lap-pill-m" data-laps="3">3 LAPS</button>
+        <button class="lap-pill-m" data-laps="5">5 LAPS</button>
+      </div>
+
+      <button id="btn-phone-start" class="btn-big">🏁 START RACE ON TV</button>
+      <p class="tip">Tip: Hold phone sideways (landscape) for best arcade feel!</p>
+    </div>
+  </div>
+
+  <!-- 3. GAMEPAD RACING VIEW -->
+  <div id="pad-view" class="view">
+    <!-- Top Live Telemetry Strip -->
+    <div class="hud-strip">
+      <div class="hud-left">
+        <span id="hud-tag" class="hud-tag">P1</span>
+        <span id="hud-rank" class="hud-rank">1ST</span>
+        <span id="hud-lap" class="hud-lap">L1/2</span>
+        <span id="hud-mph" class="hud-mph">0 MPH</span>
+        <span id="hud-weapon" class="hud-weapon">👊 FISTS</span>
+      </div>
+      <div class="hud-bars">
+        <div class="bar-wrap"><span class="bar-lbl">HP</span><div class="bar-bg"><div id="bar-hp" class="bar-fill hp"></div></div></div>
+        <div class="bar-wrap"><span class="bar-lbl">N2O</span><div class="bar-bg"><div id="bar-nitro" class="bar-fill nitro"></div></div></div>
+      </div>
+      <div class="hud-right">
+        <button id="btn-steer-mode" class="toggle-chip on">STEER: SLIDER</button>
+        <button id="btn-autogas" class="toggle-chip on">AUTO-GAS</button>
+      </div>
+    </div>
+
+    <!-- Main Steering + Action Cluster -->
+    <div class="pad-body">
+      <!-- Left Side Option A: Smooth Analog Handlebar Steering Pad -->
+      <div class="analog-steer-pad" id="steer-pad">
+        <div class="steer-guides">
+          <span class="guide-arrow">◀</span>
+          <span class="guide-title" id="steer-label">SLIDE OR TAP TO STEER</span>
+          <span class="guide-arrow">▶</span>
+        </div>
+        <div class="steer-track">
+          <div class="steer-center-tick"></div>
+          <div class="steer-fill" id="steer-fill"></div>
+          <div class="steer-knob" id="steer-knob"></div>
+        </div>
+      </div>
+
+      <!-- Left Side Option B: Big Smooth Progressive Left/Right Buttons -->
+      <div class="steer-buttons hidden" id="steer-buttons">
+        <div class="pad-btn steer-btn-m" id="btn-steer-l" data-key="steerLeft">
+          <span class="ico">◀</span>
+          <span class="lbl">LEFT</span>
+        </div>
+        <div class="pad-btn steer-btn-m" id="btn-steer-r" data-key="steerRight">
+          <span class="ico">▶</span>
+          <span class="lbl">RIGHT</span>
+        </div>
+      </div>
+
+      <!-- Right Side: Auto-Aim Combat + Nitro + Brake/Gas -->
+      <div class="action-zone">
+        <div class="action-row">
+          <div class="pad-btn atk-btn" id="btn-attack" data-key="attack">
+            <span class="ico" id="atk-ico">👊</span>
+            <span class="lbl" id="atk-lbl">PUNCH</span>
+          </div>
+          <div class="pad-btn kick-btn" id="btn-kick" data-key="kick">
+            <span class="ico">🦵</span>
+            <span class="lbl">SIDE KICK</span>
+          </div>
+        </div>
+        <div class="action-row">
+          <div class="pad-btn brake-btn" id="btn-brake" data-key="brake">
+            <span class="ico">🛑</span>
+            <span class="lbl">BRAKE</span>
+          </div>
+          <div class="pad-btn gas-btn hidden" id="btn-gas" data-key="gas">
+            <span class="ico">⛽</span>
+            <span class="lbl">THROTTLE</span>
+          </div>
+          <div class="pad-btn nitro-btn" id="btn-nitro" data-key="nitro">
+            <span class="ico">🔥</span>
+            <span class="lbl">NITRO</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. RESULTS REMOTE VIEW -->
+  <div id="results-view" class="view">
+    <div class="lobby-card">
+      <div class="logo-mini">CHECKERED <span>FLAG</span></div>
+      <h2 id="phone-result-rank">CHECK THE TV PODIUM!</h2>
+      <button id="btn-phone-rematch" class="btn-big">🏁 RACE AGAIN</button>
+      <button id="btn-phone-lobby" class="btn-outline">⬅️ CHANGE COURSE</button>
+    </div>
+  </div>
+
+  <script src="/js/controller.js"></script>
+</body>
+</html>

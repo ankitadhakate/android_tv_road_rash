@@ -1,0 +1,553 @@
+/* Road Rash TV — Analog Handlebar Mobile Controller Styles */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  background: #0b0c14;
+  color: #f4f6fc;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.view {
+  display: none;
+  width: 100%;
+  height: 100%;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.view.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ===== JOIN & LOBBY CARDS ===== */
+#join-view, #lobby-view, #results-view {
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 10%, #2a143d 0%, #0b0c14 68%);
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.join-card, .lobby-card {
+  width: min(440px, 100%);
+  background: rgba(19, 20, 34, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  box-shadow: 0 18px 46px rgba(0,0,0,0.55);
+}
+
+.logo-mini {
+  font-size: 1.65rem;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.02em;
+}
+.logo-mini span {
+  color: #e62e3d;
+}
+
+.join-card h2, .lobby-card h2 {
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  color: #9ba6c4;
+}
+
+.field-label {
+  text-align: left;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #9ba6c4;
+}
+
+#rider-name {
+  width: 100%;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 2px solid rgba(255,255,255,0.18);
+  background: #0d0e1a;
+  color: #ffffff;
+  font-size: 1.15rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#rider-name:focus {
+  outline: none;
+  border-color: #38bdf8;
+}
+
+.color-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.swatch {
+  flex: 1;
+  height: 42px;
+  border-radius: 12px;
+  border: 3px solid transparent;
+  cursor: pointer;
+}
+.swatch.active {
+  border-color: #ffffff;
+  transform: scale(1.05);
+  box-shadow: 0 0 16px rgba(255,255,255,0.4);
+}
+
+.btn-big {
+  width: 100%;
+  padding: 15px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #e62e3d, #ea580c);
+  color: #ffffff;
+  font-size: 1.08rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  box-shadow: 0 8px 24px rgba(230, 46, 61, 0.35);
+}
+.btn-big:active {
+  transform: scale(0.97);
+}
+
+.btn-outline {
+  width: 100%;
+  padding: 13px;
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 14px;
+  background: transparent;
+  color: #e4eaf8;
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+
+.err-msg {
+  color: #fb7185;
+  font-size: 0.85rem;
+  font-weight: 700;
+  min-height: 16px;
+}
+
+.rider-banner {
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.45);
+  letter-spacing: 0.06em;
+}
+
+.lobby-sub {
+  font-size: 0.86rem;
+  color: #b4bdd6;
+}
+
+.track-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.track-pill {
+  padding: 11px 8px;
+  border-radius: 11px;
+  border: 2px solid rgba(255,255,255,0.14);
+  background: rgba(10, 11, 20, 0.8);
+  color: #dce4f7;
+  font-weight: 800;
+  font-size: 0.8rem;
+}
+.track-pill.active {
+  border-color: #fde047;
+  background: rgba(253, 224, 71, 0.16);
+  color: #fde047;
+}
+
+.tip {
+  font-size: 0.76rem;
+  color: #7d88a8;
+}
+
+/* ===== GAMEPAD RACING VIEW ===== */
+#pad-view {
+  background: #0c0d16;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.hud-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(22, 24, 38, 0.96);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 6px 10px;
+  flex-shrink: 0;
+}
+
+.hud-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hud-tag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 900;
+  font-size: 0.78rem;
+  color: #ffffff;
+  background: #e62e3d;
+}
+
+.hud-rank {
+  font-weight: 900;
+  font-size: 1rem;
+  color: #fde047;
+}
+
+.hud-mph {
+  font-family: ui-monospace, monospace;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: #d6def2;
+}
+
+.hud-weapon {
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+
+.hud-bars {
+  flex: 1;
+  max-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.bar-lbl {
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: #8f9bb8;
+  width: 22px;
+}
+.bar-bg {
+  flex: 1;
+  height: 7px;
+  background: #1a1e30;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.1s linear;
+}
+.bar-fill.hp { background: #22c55e; }
+.bar-fill.nitro { background: #38bdf8; }
+
+.hud-right {
+  display: flex;
+  gap: 6px;
+}
+
+.toggle-chip {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.06);
+  color: #94a3b8;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+.toggle-chip.on {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+/* Pad Layout (Landscape default) */
+.pad-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* Smooth Analog Handlebar Steering Zone */
+.analog-steer-pad {
+  position: relative;
+  border-radius: 20px;
+  border: 2px solid rgba(56, 189, 248, 0.35);
+  background: linear-gradient(180deg, #171d33 0%, #101322 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  gap: 18px;
+  overflow: hidden;
+}
+
+.analog-steer-pad.active {
+  border-color: #38bdf8;
+  box-shadow: inset 0 0 28px rgba(56, 189, 248, 0.18);
+}
+
+.steer-guides {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+
+.guide-arrow {
+  font-size: 2.1rem;
+  color: rgba(56, 189, 248, 0.55);
+}
+
+.guide-title {
+  font-size: 0.8rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #94a3b8;
+}
+
+.steer-track {
+  position: relative;
+  width: 92%;
+  height: 54px;
+  border-radius: 999px;
+  background: #090b14;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+.steer-center-tick {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateX(-50%);
+}
+
+.steer-fill {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 0%;
+  background: rgba(56, 189, 248, 0.38);
+  border-radius: 999px;
+}
+
+.steer-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #bae6fd, #0284c7);
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, -50%);
+}
+
+/* Action Buttons Zone */
+.action-zone {
+  display: grid;
+  grid-template-rows: 1.15fr 1fr;
+  gap: 10px;
+  height: 100%;
+}
+
+.action-row {
+  display: flex;
+  gap: 10px;
+  height: 100%;
+}
+
+.pad-btn {
+  flex: 1;
+  border-radius: 18px;
+  border: 2px solid rgba(255,255,255,0.16);
+  background: rgba(26, 28, 46, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: transform 0.05s ease, background 0.05s ease;
+}
+
+.pad-btn .ico {
+  font-size: 1.95rem;
+  line-height: 1;
+}
+.pad-btn .lbl {
+  font-size: 0.84rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.atk-btn {
+  background: linear-gradient(180deg, #451628, #290c17);
+  border-color: rgba(244, 63, 94, 0.55);
+}
+.atk-btn.in-range {
+  border-color: #fde047;
+  box-shadow: 0 0 22px rgba(253, 224, 71, 0.55), inset 0 0 14px rgba(253, 224, 71, 0.25);
+}
+.atk-btn.pressed {
+  background: #e11d48;
+  color: #ffffff;
+  transform: scale(0.95);
+}
+
+.kick-btn {
+  background: linear-gradient(180deg, #3b1e4a, #21102b);
+  border-color: rgba(192, 132, 252, 0.55);
+}
+.kick-btn.in-range {
+  border-color: #fde047;
+  box-shadow: 0 0 22px rgba(253, 224, 71, 0.55), inset 0 0 14px rgba(253, 224, 71, 0.25);
+}
+.kick-btn.pressed {
+  background: #9333ea;
+  color: #ffffff;
+  transform: scale(0.95);
+}
+
+.nitro-btn {
+  background: linear-gradient(180deg, #10374d, #09202e);
+  border-color: rgba(56, 189, 248, 0.6);
+}
+.nitro-btn.pressed {
+  background: #0ea5e9;
+  color: #ffffff;
+  transform: scale(0.95);
+}
+
+.brake-btn {
+  background: linear-gradient(180deg, #3f2b12, #261909);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+.brake-btn.pressed {
+  background: #f59e0b;
+  color: #090912;
+  transform: scale(0.95);
+}
+
+.gas-btn {
+  background: linear-gradient(180deg, #143d22, #0b2413);
+  border-color: rgba(34, 197, 94, 0.5);
+}
+.gas-btn.pressed {
+  background: #22c55e;
+  color: #090912;
+  transform: scale(0.95);
+}
+
+.lap-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.lap-pill-m {
+  padding: 9px 4px;
+  border-radius: 10px;
+  border: 2px solid rgba(255,255,255,0.14);
+  background: rgba(10, 11, 20, 0.8);
+  color: #cbd5e1;
+  font-weight: 900;
+  font-size: 0.78rem;
+}
+.lap-pill-m.active {
+  border-color: #fde047;
+  background: rgba(253, 224, 71, 0.16);
+  color: #fde047;
+}
+
+.hud-lap {
+  font-weight: 900;
+  font-size: 0.84rem;
+  color: #94a3b8;
+}
+
+.steer-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  height: 100%;
+}
+
+.steer-btn-m {
+  background: linear-gradient(180deg, #171f38, #0f1426);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+.steer-btn-m.pressed {
+  background: #38bdf8;
+  color: #090a12;
+  transform: scale(0.96);
+}
+
+@media (orientation: portrait) {
+  .pad-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1.05fr 1fr;
+  }
+  .analog-steer-pad,
+  .steer-buttons {
+    order: 2;
+  }
+  .action-zone {
+    order: 1;
+  }
+  .hud-bars {
+    display: none;
+  }
+}
