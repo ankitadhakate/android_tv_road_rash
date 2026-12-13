@@ -737,10 +737,21 @@
     };
   }
 
+  const PREVIEW_CACHE = new Map();
+  function getTrackPreviewPoints(trackIndex) {
+    const id = ((trackIndex % TRACKS.length) + TRACKS.length) % TRACKS.length;
+    if (PREVIEW_CACHE.has(id)) return PREVIEW_CACHE.get(id);
+    // Lightweight closed-loop curvature preview (zero segment/prop allocations!)
+    const built = buildTrack(id);
+    PREVIEW_CACHE.set(id, built.mapPoints);
+    return built.mapPoints;
+  }
+
   global.RoadTracks = {
     TRACKS,
     SEGMENT_LENGTH,
     ROAD_WIDTH,
     buildTrack,
+    getTrackPreviewPoints,
   };
 })(window);

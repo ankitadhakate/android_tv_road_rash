@@ -121,11 +121,11 @@
   }
 
   function getPanorama(cfg) {
-    const key = `pano_hd2_${cfg.id}`;
+    const key = `pano_fast_${cfg.id}`;
     if (panoCache.has(key)) return panoCache.get(key);
 
-    const W = 1280;
-    const H = 320;
+    const W = 640;
+    const H = 160;
     const c = makeCanvas(W, H);
     const ctx = c.getContext("2d");
     if (!ctx.createImageData) {
@@ -161,12 +161,12 @@
         const uFar = (x / W) * 8;
         const uMid = (x / W) * 16;
         const uNear = (x / W) * 32;
-        const hFar = ridged2(lut, uFar, 11.3 + seedOff, 5, 8);
-        const hMid = ridged2(lut, uMid, 47.7 + seedOff, 4, 16);
-        const hNear = fbm2(lut, uNear, 93.1 + seedOff, 4, 32);
-        farRidgeY[x] = H - 36 - hFar * (hasSnow ? 148 : 124);
-        midRidgeY[x] = H - 22 - hMid * 82;
-        nearRidgeY[x] = H - 10 - hNear * 46;
+        const hFar = ridged2(lut, uFar, 11.3 + seedOff, 4, 8);
+        const hMid = ridged2(lut, uMid, 47.7 + seedOff, 3, 16);
+        const hNear = fbm2(lut, uNear, 93.1 + seedOff, 3, 32);
+        farRidgeY[x] = H - 18 - hFar * (hasSnow ? 74 : 62);
+        midRidgeY[x] = H - 11 - hMid * 41;
+        nearRidgeY[x] = H - 5 - hNear * 23;
       }
     }
 
@@ -201,8 +201,8 @@
         const distCorona = Math.sqrt(dxSun * dxSun + dyRaw * dyRaw * 1.45);
 
         // Perfectly circular Sun / Moon disc + atmospheric Mie corona
-        const discRad = isNight ? 14 : 21;
-        const sunCorona = Math.max(0, 1 - (distCorona - discRad) / 260);
+        const discRad = isNight ? 7 : 10.5;
+        const sunCorona = Math.max(0, 1 - (distCorona - discRad) / 130);
         if (distDisc < discRad) {
           r = sunRgb[0];
           g = sunRgb[1];
@@ -215,18 +215,18 @@
         }
 
         // Seamless Volumetric Ray-Lit FBM Clouds
-        if (!isNight && y < H - 18) {
+        if (!isNight && y < H - 9) {
           const skyDepth = 1.0 / (0.18 + ty * 0.95);
           const cu = (x / W) * 16;
           const cv = skyDepth * 2.8 + seedOff * 0.5;
-          const dens = fbm2(lut, cu, cv, 5, 16);
+          const dens = fbm2(lut, cu, cv, 4, 16);
           const thresh = 0.47 + ty * 0.09;
           if (dens > thresh) {
             const cAlpha = Math.min(0.92, (dens - thresh) * 3.4) * Math.max(0, 1 - Math.pow(ty, 3.2));
             const sunShift = Math.sin(((sunX - x) / W) * Math.PI * 2) * 0.34;
-            const densSun = fbm2(lut, cu + sunShift, cv - 0.28, 4, 16);
+            const densSun = fbm2(lut, cu + sunShift, cv - 0.28, 3, 16);
             const lit = Math.max(0, Math.min(1, 0.58 + (dens - densSun) * 2.8));
-            const mieRim = Math.pow(Math.max(0, 1 - distCorona / 340), 2.0) * 0.45;
+            const mieRim = Math.pow(Math.max(0, 1 - distCorona / 170), 2.0) * 0.45;
 
             const shadowR = fogR * 0.48 + midRgb[0] * 0.28;
             const shadowG = fogG * 0.46 + midRgb[1] * 0.25;
@@ -247,7 +247,7 @@
         } else if (isNight && y < H * 0.72) {
           const cu = (x / W) * 16;
           const cv = ty * 6.0 + 12;
-          const nCloud = fbm2(lut, cu, cv, 4, 16);
+          const nCloud = fbm2(lut, cu, cv, 3, 16);
           if (nCloud > 0.56) {
             const ca = (nCloud - 0.56) * 0.85;
             r += (58 - r) * ca;
@@ -275,16 +275,15 @@
             const freqX = layer === 0 ? 16 : layer === 1 ? 32 : 64;
             const u = (x / W) * freqX;
             const v = (y / H) * (freqX * 0.55) + seedOff + layer * 19;
-            const eps = 0.14;
-            const h0 = layer === 2 ? fbm2(lut, u, v, 4, freqX) : ridged2(lut, u, v, 4, freqX);
-            const hx = layer === 2 ? fbm2(lut, u + eps, v, 4, freqX) : ridged2(lut, u + eps, v, 4, freqX);
-            const hy = layer === 2 ? fbm2(lut, u, v + eps, 4, freqX) : ridged2(lut, u, v + eps, 4, freqX);
+            const eps = 0.16;
+            const h0 = layer === 2 ? fbm2(lut, u, v, 3, freqX) : ridged2(lut, u, v, 3, freqX);
+            const hx = layer === 2 ? fbm2(lut, u + eps, v, 3, freqX) : ridged2(lut, u + eps, v, 3, freqX);
+            const hy = layer === 2 ? fbm2(lut, u, v + eps, 3, freqX) : ridged2(lut, u, v + eps, 3, freqX);
 
-            // Macro ridge slope + micro rock facet normal
-            const xPrev = (x - 2 + W) % W;
-            const xNext = (x + 2) % W;
+            const xPrev = (x - 1 + W) % W;
+            const xNext = (x + 1) % W;
             const ridgeArr = layer === 0 ? farRidgeY : layer === 1 ? midRidgeY : nearRidgeY;
-            const macroDx = (ridgeArr[xNext] - ridgeArr[xPrev]) * 0.18;
+            const macroDx = (ridgeArr[xNext] - ridgeArr[xPrev]) * 0.25;
 
             let nx = -((hx - h0) / eps) * 1.35 - macroDx;
             let ny = -((hy - h0) / eps) * 1.1 - 0.35;
@@ -297,13 +296,11 @@
             const ndotl = Math.max(0, nx * sunDirX + ny * sunDirY + nz * sunDirZ);
             const baseCol = layer === 2 ? footRgb : mtnRgb;
 
-            // Rock / Forest albedo with altitude variation
             const relDepth = (y - topY) / Math.max(1, H - topY);
             let mr = baseCol[0] * (0.72 + h0 * 0.55);
             let mg = baseCol[1] * (0.72 + h0 * 0.55);
             let mb = baseCol[2] * (0.76 + h0 * 0.50);
 
-            // Realistic snowpack on high alpine peaks (avoiding sheer vertical cliff faces!)
             if (hasSnow && layer === 0) {
               const altSnow = 1.0 - relDepth * 1.55 + (h0 - 0.45) * 0.55;
               const slopeFlat = Math.max(0, 1.0 - Math.abs(nx) * 1.15);
@@ -313,14 +310,12 @@
               mb += (255 - mb) * snowMask;
             }
 
-            // Direct warm sun + cool sky ambient bounce lighting
             const sunIntensity = 0.32 + Math.pow(ndotl, 1.25) * 0.95;
             const ambSky = 0.22;
             mr = mr * sunIntensity * (sunRgb[0] / 255) + topRgb[0] * ambSky;
             mg = mg * sunIntensity * (sunRgb[1] / 255) + topRgb[1] * ambSky;
             mb = mb * sunIntensity * (sunRgb[2] / 255) + topRgb[2] * ambSky;
 
-            // Aerial perspective depth haze (far peaks blend more into horizon scatter)
             const hazeAmt = layer === 0 ? 0.46 : layer === 1 ? 0.26 : 0.10;
             r = mr + (fogR - mr) * hazeAmt;
             g = mg + (fogG - mg) * hazeAmt;
@@ -329,8 +324,8 @@
         }
 
         // Smooth bottom horizon atmospheric scattering blend
-        if (y > H - 40) {
-          const hk = Math.pow((y - (H - 40)) / 40, 1.5) * (isNight ? 0.42 : 0.58);
+        if (y > H - 20) {
+          const hk = Math.pow((y - (H - 20)) / 20, 1.5) * (isNight ? 0.42 : 0.58);
           r += (fogR - r) * hk;
           g += (fogG - g) * hk;
           b += (fogB - b) * hk;
@@ -348,45 +343,39 @@
 
     // Night Stars & Detailed Multi-Depth Illuminated Downtown Skyscraper Skyline
     if (isNight) {
-      for (let i = 0; i < 140; i++) {
-        const sx = (i * 197 + 13) % W;
-        const sy = (i * 73 + 7) % Math.floor(H * 0.62);
+      for (let i = 0; i < 110; i++) {
+        const sx = (i * 97 + 13) % W;
+        const sy = (i * 37 + 5) % Math.floor(H * 0.62);
         const br = i % 7 === 0 ? 0.92 : i % 3 === 0 ? 0.65 : 0.35;
         ctx.fillStyle = i % 5 === 0 ? `rgba(186,230,253,${br})` : `rgba(255,255,255,${br})`;
-        ctx.fillRect(sx, sy, i % 7 === 0 ? 2 : 1.3, i % 7 === 0 ? 2 : 1.3);
+        ctx.fillRect(sx, sy, 1, 1);
       }
-      // Background silhouette layer
-      for (let bx = 0; bx < W; bx += 22) {
-        const idx = Math.floor(bx / 22);
-        const bh = 38 + Math.abs(Math.sin(idx * 1.9 + 0.5) * 84);
+      for (let bx = 0; bx < W; bx += 11) {
+        const idx = Math.floor(bx / 11);
+        const bh = 19 + Math.abs(Math.sin(idx * 1.9 + 0.5) * 42);
         ctx.fillStyle = "#080d1f";
-        ctx.fillRect(bx, H - bh, 21, bh);
+        ctx.fillRect(bx, H - bh, 10.5, bh);
       }
-      // Foreground glass skyscrapers with neon penthouse trim & warm/cyan lit window grids
-      const bW = 32;
+      const bW = 16;
       for (let bx = 0; bx < W; bx += bW) {
         const idx = Math.floor(bx / bW);
-        const bh = 36 + Math.abs(Math.sin(idx * 2.7 + 1.1) * 96) + (idx % 6 === 0 ? 44 : 0);
-        const bGrad = ctx.createLinearGradient(bx, H - bh, bx + bW, H);
-        bGrad.addColorStop(0, "#131c38");
-        bGrad.addColorStop(1, "#090d1c");
-        ctx.fillStyle = bGrad;
-        ctx.fillRect(bx, H - bh, bW - 3, bh);
+        const bh = 18 + Math.abs(Math.sin(idx * 2.7 + 1.1) * 48) + (idx % 6 === 0 ? 22 : 0);
+        ctx.fillStyle = idx % 2 === 0 ? "#111936" : "#0b1126";
+        ctx.fillRect(bx, H - bh, bW - 1.5, bh);
 
-        // Neon roof crown + red aviation beacon on tall towers
-        if (bh > 95) {
-          ctx.fillStyle = idx % 2 === 0 ? "rgba(56, 189, 248, 0.75)" : "rgba(244, 63, 94, 0.75)";
-          ctx.fillRect(bx, H - bh, bW - 3, 2);
+        if (bh > 48) {
+          ctx.fillStyle = idx % 2 === 0 ? "rgba(56, 189, 248, 0.78)" : "rgba(244, 63, 94, 0.78)";
+          ctx.fillRect(bx, H - bh, bW - 1.5, 1.2);
           ctx.fillStyle = "#ef4444";
-          ctx.fillRect(bx + (bW - 3) * 0.5 - 1, H - bh - 7, 2, 7);
+          ctx.fillRect(bx + (bW - 1.5) * 0.5 - 0.5, H - bh - 4, 1, 4);
         }
 
-        for (let wy = H - bh + 7; wy < H - 8; wy += 7) {
-          for (let wx = bx + 4; wx < bx + bW - 7; wx += 6) {
-            const hval = (wx * 7 + wy * 13 + idx * 19) % 11;
+        for (let wy = H - bh + 4; wy < H - 4; wy += 3.5) {
+          for (let wx = bx + 2; wx < bx + bW - 3.5; wx += 3) {
+            const hval = (Math.floor(wx) * 7 + Math.floor(wy) * 13 + idx * 19) % 11;
             if (hval < 4) {
-              ctx.fillStyle = hval === 0 ? "rgba(125, 211, 252, 0.75)" : "rgba(254, 240, 138, 0.72)";
-              ctx.fillRect(wx, wy, 3.2, 3.8);
+              ctx.fillStyle = hval === 0 ? "rgba(125, 211, 252, 0.78)" : "rgba(254, 240, 138, 0.74)";
+              ctx.fillRect(wx, wy, 1.6, 2);
             }
           }
         }
@@ -1716,6 +1705,28 @@
     return c;
   }
 
+  const glowCache = new Map();
+  function getGlowSprite(kind) {
+    if (glowCache.has(kind)) return glowCache.get(kind);
+    const c = makeCanvas(64, 32);
+    const gctx = c.getContext("2d");
+    const g = gctx.createRadialGradient(32, 16, 2, 32, 16, 30);
+    if (kind === "warm") {
+      g.addColorStop(0, "rgba(254, 249, 195, 0.28)");
+      g.addColorStop(1, "rgba(254, 249, 195, 0)");
+    } else if (kind === "red") {
+      g.addColorStop(0, "rgba(239, 68, 68, 0.26)");
+      g.addColorStop(1, "rgba(239, 68, 68, 0)");
+    } else {
+      g.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+      g.addColorStop(1, "rgba(56, 189, 248, 0)");
+    }
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, 64, 32);
+    glowCache.set(kind, c);
+    return c;
+  }
+
   function drawCar(ctx, x, y, scale, car) {
     if (scale <= 0.01) return;
     const sprite = getCarSprite(car.kind, car.color, car.oncoming);
@@ -1723,27 +1734,17 @@
     const h = sprite.height * scale;
     if (w < 3) return;
 
-    // Soft multi-layered ambient occlusion vehicle shadow + headlight/taillight asphalt reflection!
-    ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+    // Grounded ambient occlusion shadow + pre-baked GPU headlight/taillight glow pool
+    ctx.fillStyle = "rgba(0, 0, 0, 0.50)";
     ctx.beginPath();
-    ctx.ellipse(x, y - 3 * scale, w * 0.47, h * 0.075, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y - 3 * scale, w * 0.46, h * 0.072, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (w > 18) {
+    if (w > 24) {
+      const glowW = w * (car.oncoming ? 1.05 : 0.78);
+      const glowH = glowW * 0.28;
       const glowY = car.oncoming ? y + 6 * scale : y + 3 * scale;
-      const glowR = w * (car.oncoming ? 0.52 : 0.38);
-      const g = ctx.createRadialGradient(x, glowY, 2, x, glowY, glowR);
-      if (car.oncoming) {
-        g.addColorStop(0, "rgba(254, 249, 195, 0.26)");
-        g.addColorStop(1, "rgba(254, 249, 195, 0)");
-      } else {
-        g.addColorStop(0, "rgba(239, 68, 68, 0.22)");
-        g.addColorStop(1, "rgba(239, 68, 68, 0)");
-      }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(x, glowY, glowR, glowR * 0.26, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.drawImage(getGlowSprite(car.oncoming ? "warm" : "red"), x - glowW * 0.5, glowY - glowH * 0.5, glowW, glowH);
     }
 
     ctx.drawImage(sprite, x - w / 2, y - h + 10 * scale, w, h);
@@ -2660,26 +2661,22 @@
     if (h < 4) return;
 
     // Grounded ambient occlusion shadow under trees, boulders & buildings
-    if (w > 10 && prop.type !== "lamp") {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+    if (w > 18 && prop.type !== "lamp") {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+      const sw = prop.type === "palm" || prop.type === "pole" ? w * 0.18 : w * 0.36;
+      const sh = Math.max(2, sw * 0.18);
       ctx.beginPath();
-      const sw = prop.type === "palm" || prop.type === "pole" ? w * 0.18 : w * 0.38;
-      ctx.ellipse(x + sw * 0.18, y + 2 * s, sw, Math.max(2, sw * 0.18), 0, 0, Math.PI * 2);
+      ctx.ellipse(x + sw * 0.18, y + 2 * s, sw, sh, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Warm sodium/neon light pool cast onto the highway shoulder & asphalt from streetlamps & roadside diners/motels!
-    if (w > 18 && (prop.type === "lamp" || prop.type === "diner" || prop.type === "motel" || prop.type === "gas_station")) {
+    // Pre-baked GPU warm sodium/neon light pool under streetlamps & roadside diners/motels
+    if (w > 26 && (prop.type === "lamp" || prop.type === "diner" || prop.type === "motel" || prop.type === "gas_station")) {
       const dir = prop.type === "lamp" ? (prop.variant === "L" ? 1 : -1) : (prop.offset < 0 ? 1 : -1);
       const lx = x + dir * (prop.type === "lamp" ? 68 * s : w * 0.38);
-      const lr = prop.type === "lamp" ? 130 * s : w * 0.55;
-      const lg = ctx.createRadialGradient(lx, y + 3 * s, 2, lx, y + 3 * s, lr);
-      lg.addColorStop(0, prop.type === "diner" ? "rgba(56, 189, 248, 0.22)" : "rgba(254, 240, 138, 0.24)");
-      lg.addColorStop(1, "rgba(254, 240, 138, 0)");
-      ctx.fillStyle = lg;
-      ctx.beginPath();
-      ctx.ellipse(lx, y + 3 * s, lr, lr * 0.22, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const lw = (prop.type === "lamp" ? 240 * s : w * 1.05);
+      const lh = lw * 0.22;
+      ctx.drawImage(getGlowSprite(prop.type === "diner" ? "cyan" : "warm"), lx - lw * 0.5, y + 3 * s - lh * 0.5, lw, lh);
     }
 
     ctx.drawImage(sprite, x - w / 2, y - h + 6 * s, w, h);

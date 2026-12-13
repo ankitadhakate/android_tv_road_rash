@@ -32,10 +32,15 @@
     3: ["BAYSHORE NEON FREEWAY", "MIDNIGHT DINER STRIP", "SAN FRANCISCO BAY BRIDGE", "HARBOR INDUSTRIAL CORRIDOR", "PENINSULA COASTAL EXPRESS"],
   };
 
+  const SHADE_UP_LUT = Array.from({ length: 16 }, (_, i) => `rgba(255,245,210,${((i / 15) * 0.14).toFixed(3)})`);
+  const SHADE_DN_LUT = Array.from({ length: 16 }, (_, i) => `rgba(10,16,38,${((i / 15) * 0.18).toFixed(3)})`);
+  const ROAD_UP_LUT = Array.from({ length: 16 }, (_, i) => `rgba(255,248,220,${((i / 15) * 0.09).toFixed(3)})`);
+  const ROAD_DN_LUT = Array.from({ length: 16 }, (_, i) => `rgba(8,12,28,${((i / 15) * 0.15).toFixed(3)})`);
+
   class RoadRashEngine {
     constructor(canvas, audio, callbacks) {
       this.canvas = canvas;
-      this.ctx = canvas.getContext("2d");
+      this.ctx = canvas.getContext("2d", { alpha: false, desynchronized: true }) || canvas.getContext("2d");
       this.audio = audio;
       this.callbacks = callbacks || {};
 
@@ -50,6 +55,8 @@
       this.cars = [];
       this.popups = [];
       this.fx = [];
+      this._minimapCache = new Map();
+      this._fogLut = [];
 
       this.running = false;
       this.countdown = 3.2;
@@ -63,6 +70,9 @@
 
     startRace(trackIndex, playersList, totalLaps) {
       this.track = global.RoadTracks.buildTrack(trackIndex);
+      this._minimapCache.clear();
+      const [fr, fg, fb] = this.track.config.fogRgb;
+      this._fogLut = Array.from({ length: 16 }, (_, i) => `rgba(${fr},${fg},${fb},${((i / 15) * 0.65).toFixed(3)})`);
       this.totalLaps = Math.max(1, Math.min(5, Number(totalLaps) || 2));
       this.totalRaceDist = this.track.totalLength * this.totalLaps;
       this.racers = [];
@@ -1099,7 +1109,13 @@
       const fov = 95 + speedFovBoost + (player.nitroActive ? 8 : 0);
       const cameraDepth = 1 / Math.tan(((fov / 2) * Math.PI) / 180);
       const cameraHeight = 980 + player.airY * 0.55 + player.suspY * 0.65;
-      const drawDistance = 155;
+      const drawDistance = this.humanRacers.length > 1 ? 88 : 116;
+      const fogStart = Math.round(drawDistance * 0.56);
+      const sheenStatic = cfg.citySkyline
+        ? "rgba(129,140,248,0.09)"
+        : cfg.propSet === "coast"
+        ? "rgba(253,186,116,0.10)"
+        : "rgba(241,245,249,0.08)";
 
       const projW = Math.min(W * 1.12, viewH * 1.85);
 
@@ -1199,23 +1215,23 @@
               }
             }
           }
-          // Lambert Hill-Slope Lighting: uphill catches warm sun, downhill dips into cool shadow!
+          // Lambert Hill-Slope Lighting via zero-alloc LUT!
           if (Math.abs(seg.shade) > 0.04) {
-            ctx.fillStyle =
-              seg.shade > 0
-                ? `rgba(255, 245, 210, ${(seg.shade * 0.14).toFixed(3)})`
-                : `rgba(10, 16, 38, ${(-seg.shade * 0.18).toFixed(3)})`;
+            const sIdx = Math.min(15, Math.floor(Math.abs(seg.shade) * 15));
+            ctx.fillStyle = seg.shade > 0 ? SHADE_UP_LUT[sIdx] : SHADE_DN_LUT[sIdx];
             ctx.fillRect(0, yTop, W, bandH);
           }
         }
 
-        // Soft Feathered Outer Gravel Transition Strip + Graded Highway Shoulders
+        // Soft Feathered Outer Gravel Transition Strip (near LOD) + Graded Highway Shoulders
         const sh1 = w1 * 0.22;
         const sh2 = w2 * 0.22;
-        const vg1 = w1 * 0.30;
-        const vg2 = w2 * 0.30;
-        drawQuad(ctx, x1 - w1 - vg1, y1, x1 - w1 - sh1, y1, x2 - w2 - sh2, y2, x2 - w2 - vg2, y2, "rgba(25, 22, 18, 0.16)");
-        drawQuad(ctx, x1 + w1 + sh1, y1, x1 + w1 + vg1, y1, x2 + w2 + vg2, y2, x2 + w2 + sh2, y2, "rgba(25, 22, 18, 0.16)");
+        if (n < 52 && bandH > 1) {
+          const vg1 = w1 * 0.30;
+          const vg2 = w2 * 0.30;
+          drawQuad(ctx, x1 - w1 - vg1, y1, x1 - w1 - sh1, y1, x2 - w2 - sh2, y2, x2 - w2 - vg2, y2, "rgba(25,22,18,0.16)");
+          drawQuad(ctx, x1 + w1 + sh1, y1, x1 + w1 + vg1, y1, x2 + w2 + vg2, y2, x2 + w2 + sh2, y2, "rgba(25,22,18,0.16)");
+        }
         drawQuad(ctx, x1 - w1 - sh1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - sh2, y2, seg.color.shoulder);
         drawQuad(ctx, x1 + w1, y1, x1 + w1 + sh1, y1, x2 + w2 + sh2, y2, x2 + w2, y2, seg.color.shoulder);
 
@@ -1230,55 +1246,37 @@
         // Solid Seamless Highway Asphalt
         drawQuad(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, seg.color.road);
 
-        // Fresnel Sun / Sunset / Neon Specular Glint Strip Down the Asphalt CenterCrown
-        if (!seg.isFinish && n > 6) {
-          const fresnelAlpha = Math.min(0.14, (n / drawDistance) * 0.16);
-          const sheenCol = cfg.citySkyline
-            ? `rgba(129, 140, 248, ${(fresnelAlpha * 0.85).toFixed(3)})`
-            : cfg.propSet === "coast"
-            ? `rgba(253, 186, 116, ${fresnelAlpha.toFixed(3)})`
-            : `rgba(241, 245, 249, ${(fresnelAlpha * 0.72).toFixed(3)})`;
-          drawQuad(
-            ctx,
-            x1 - w1 * 0.34, y1, x1 + w1 * 0.34, y1,
-            x2 + w2 * 0.34, y2, x2 - w2 * 0.34, y2,
-            sheenCol
-          );
+        // Fresnel Sun / Sunset / Neon Specular Glint Strip (mid-distance LOD)
+        if (!seg.isFinish && n > 6 && n < 64 && bandH > 1) {
+          drawQuad(ctx, x1 - w1 * 0.34, y1, x1 + w1 * 0.34, y1, x2 + w2 * 0.34, y2, x2 - w2 * 0.34, y2, sheenStatic);
         }
 
-        // Subtle hill-slope lighting on the road surface too!
-        if (Math.abs(seg.shade) > 0.05) {
+        // Subtle hill-slope lighting on the road surface via zero-alloc LUT!
+        if (Math.abs(seg.shade) > 0.05 && bandH > 1) {
+          const rIdx = Math.min(15, Math.floor(Math.abs(seg.shade) * 15));
           drawQuad(
             ctx,
             x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2,
-            seg.shade > 0
-              ? `rgba(255, 248, 220, ${(seg.shade * 0.09).toFixed(3)})`
-              : `rgba(8, 12, 28, ${(-seg.shade * 0.15).toFixed(3)})`
+            seg.shade > 0 ? ROAD_UP_LUT[rIdx] : ROAD_DN_LUT[rIdx]
           );
         }
 
         // Persistent Rubber Tire Skidmarks on Asphalt!
-        if (seg.skidX !== undefined && !seg.isFinish) {
+        if (seg.skidX !== undefined && !seg.isFinish && n < 65) {
           const sk1 = x1 + w1 * seg.skidX;
           const sk2 = x2 + w2 * seg.skidX;
           const kw1 = Math.max(1.2, w1 * 0.022);
           const kw2 = Math.max(0.6, w2 * 0.022);
-          drawQuad(ctx, sk1 - kw1, y1, sk1 + kw1, y1, sk2 + kw2, y2, sk2 - kw2, y2, "rgba(8, 9, 12, 0.58)");
+          drawQuad(ctx, sk1 - kw1, y1, sk1 + kw1, y1, sk2 + kw2, y2, sk2 - kw2, y2, "rgba(8,9,12,0.58)");
         }
 
-        // Subtle Darker Tire-Track Wear Grooves in Left & Right Lanes
+        // Subtle Darker Tire-Track Wear Grooves (near LOD only)
         if (!seg.isFinish) {
-          for (const laneC of [-0.5, 0.5]) {
+          if (n < 46 && bandH > 1.5) {
             const tw1 = w1 * 0.16;
             const tw2 = w2 * 0.16;
-            drawQuad(
-              ctx,
-              x1 + w1 * laneC - tw1, y1,
-              x1 + w1 * laneC + tw1, y1,
-              x2 + w2 * laneC + tw2, y2,
-              x2 + w2 * laneC - tw2, y2,
-              "rgba(0, 0, 0, 0.10)"
-            );
+            drawQuad(ctx, x1 - w1 * 0.5 - tw1, y1, x1 - w1 * 0.5 + tw1, y1, x2 - w2 * 0.5 + tw2, y2, x2 - w2 * 0.5 - tw2, y2, "rgba(0,0,0,0.10)");
+            drawQuad(ctx, x1 + w1 * 0.5 - tw1, y1, x1 + w1 * 0.5 + tw1, y1, x2 + w2 * 0.5 + tw2, y2, x2 + w2 * 0.5 - tw2, y2, "rgba(0,0,0,0.10)");
           }
 
           // White Highway Edge Fog Lines
@@ -1298,44 +1296,37 @@
           }
 
           // Subtle Outer Passing Dashes
-          if (seg.color.laneDash) {
-            for (const lf of [-0.5, 0.5]) {
-              const lx1 = x1 + w1 * lf;
-              const lx2 = x2 + w2 * lf;
-              drawQuad(ctx, lx1 - c1 * 0.7, y1, lx1 + c1 * 0.7, y1, lx2 + c2 * 0.7, y2, lx2 - c2 * 0.7, y2, seg.color.laneDash);
-            }
+          if (seg.color.laneDash && n < 75) {
+            const lx1a = x1 - w1 * 0.5, lx2a = x2 - w2 * 0.5;
+            const lx1b = x1 + w1 * 0.5, lx2b = x2 + w2 * 0.5;
+            drawQuad(ctx, lx1a - c1 * 0.7, y1, lx1a + c1 * 0.7, y1, lx2a + c2 * 0.7, y2, lx2a - c2 * 0.7, y2, seg.color.laneDash);
+            drawQuad(ctx, lx1b - c1 * 0.7, y1, lx1b + c1 * 0.7, y1, lx2b + c2 * 0.7, y2, lx2b - c2 * 0.7, y2, seg.color.laneDash);
           }
 
           // Town Crosswalk Zebra Stripes
           if (seg.isCrosswalk && bandH > 1) {
             for (let cw = -0.82; cw <= 0.82; cw += 0.24) {
-              drawQuad(
-                ctx,
-                x1 + w1 * (cw - 0.06), y1,
-                x1 + w1 * (cw + 0.06), y1,
-                x2 + w2 * (cw + 0.06), y2,
-                x2 + w2 * (cw - 0.06), y2,
-                "rgba(248, 250, 252, 0.88)"
-              );
+              drawQuad(ctx, x1 + w1 * (cw - 0.06), y1, x1 + w1 * (cw + 0.06), y1, x2 + w2 * (cw + 0.06), y2, x2 + w2 * (cw - 0.06), y2, "rgba(248,250,252,0.88)");
             }
           }
 
           // Glowing Night Cat's-Eye Lane Reflectors
-          if (seg.reflectors && seg.index % 4 === 0 && bandH > 1) {
+          if (seg.reflectors && seg.index % 4 === 0 && n < 68 && bandH > 1) {
             const ry = (y1 + y2) * 0.5;
             const rw = Math.max(1.5, w1 * 0.012);
+            const rh = Math.max(1.5, bandH * 0.4);
+            const mx = (x1 + x2) * 0.5;
+            const mw = (w1 + w2) * 0.25;
             ctx.fillStyle = "#fde047";
-            ctx.fillRect((x1 + x2) * 0.5 - rw, ry - 1, rw * 2, Math.max(1.5, bandH * 0.4));
+            ctx.fillRect(mx - rw, ry - 1, rw * 2, rh);
             ctx.fillStyle = "#e2e8f0";
-            for (const lf of [-0.5, 0.5]) {
-              const rx = (x1 + x2) * 0.5 + ((w1 + w2) * 0.5) * lf;
-              ctx.fillRect(rx - rw * 0.7, ry - 1, rw * 1.4, Math.max(1.5, bandH * 0.35));
-            }
+            ctx.fillRect(mx - mw - rw * 0.7, ry - 1, rw * 1.4, rh);
+            ctx.fillRect(mx + mw - rw * 0.7, ry - 1, rw * 1.4, rh);
           }
 
-          // Weathered Asphalt Tar Cracks for surface realism
-          if (seg.hasCrack && bandH > 1) {
-            ctx.strokeStyle = "rgba(12, 13, 18, 0.35)";
+          // Weathered Asphalt Tar Cracks (near LOD only)
+          if (seg.hasCrack && n < 45 && bandH > 1.5) {
+            ctx.strokeStyle = "rgba(12,13,18,0.35)";
             ctx.lineWidth = Math.max(1, w1 * 0.008);
             ctx.beginPath();
             ctx.moveTo(x1 - w1 * 0.78, y1);
@@ -1349,21 +1340,20 @@
             const oy = (y1 + y2) * 0.5;
             const ow = ((w1 + w2) * 0.5) * 0.22;
             const oh = Math.max(2, (y1 - y2) * 0.8);
-            ctx.fillStyle = "rgba(10, 12, 22, 0.85)";
+            ctx.fillStyle = "rgba(10,12,22,0.85)";
             ctx.beginPath();
             ctx.ellipse(ox, oy, ow, oh, 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = "rgba(168, 85, 247, 0.55)";
+            ctx.strokeStyle = "rgba(168,85,247,0.55)";
             ctx.lineWidth = 1.5;
             ctx.stroke();
           }
         }
 
-        // Smooth Atmospheric Distance Haze on Far Segments
-        if (n > 84 && bandH > 0) {
-          const fogAlpha = Math.min(0.65, ((n - 84) / (drawDistance - 84)) * 0.65);
-          const [fr, fg, fb] = cfg.fogRgb;
-          ctx.fillStyle = `rgba(${fr},${fg},${fb},${fogAlpha.toFixed(3)})`;
+        // Smooth Atmospheric Distance Haze on Far Segments via zero-alloc LUT!
+        if (n > fogStart && bandH > 0) {
+          const fIdx = Math.min(15, Math.floor(((n - fogStart) / (drawDistance - fogStart)) * 15));
+          ctx.fillStyle = this._fogLut[fIdx];
           ctx.fillRect(0, yTop, W, bandH);
         }
 
@@ -1394,18 +1384,33 @@
         }
       }
 
-      // 4. Back-to-Front Painter's Pass with Unified viewH-based Sprite Proportions!
+      // 4. Back-to-Front Painter's Pass (Zero-waste clip culling: skips empty segments & avoids GPU clip flushes!)
       for (let i = visibleSegs.length - 1; i >= 0; i--) {
         const seg = visibleSegs[i];
+        const items = entityBuckets.get(seg.index);
+        if (
+          seg.props.length === 0 &&
+          !items &&
+          seg.guardrailSide === 0 &&
+          seg.wallSide === 0 &&
+          seg.fenceSide === 0 &&
+          !seg.isBridge &&
+          !seg.hasPowerLine
+        ) {
+          continue;
+        }
         const s1 = seg.p1.screen;
         const s2 = seg.p2.screen;
         const propScale = s1.scale * viewH * SPRITE_SCALE_MULT * 1.78;
         const propScale2 = s2.scale * viewH * SPRITE_SCALE_MULT * 1.78;
+        const needClip = seg.clip < viewH - 1;
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, W, seg.clip);
-        ctx.clip();
+        if (needClip) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, W, seg.clip);
+          ctx.clip();
+        }
 
         // Continuous Steel Highway Guardrail along sharp curves!
         if (seg.guardrailSide !== 0) {
@@ -1520,7 +1525,6 @@
           global.RoadSprites.drawProp(ctx, px, s1.y, propScale, prop, s1.w);
         }
 
-        const items = entityBuckets.get(seg.index);
         if (items) {
           items.sort((a, b) => b.z - a.z);
           for (const item of items) {
@@ -1561,7 +1565,7 @@
             }
           }
         }
-        ctx.restore();
+        if (needClip) ctx.restore();
       }
 
       // 5. Local Player Motorcycle (Exact Same Scale Formula Evaluated at PLAYER_CAM_DIST!)
@@ -1698,63 +1702,72 @@
       ctx.restore();
     }
 
+    _getMinimapBase(box, compact) {
+      if (this._minimapCache.has(box)) return this._minimapCache.get(box);
+      const pts = this.track.mapPoints;
+      const c = document.createElement("canvas");
+      c.width = box;
+      c.height = box;
+      const g = c.getContext("2d");
+      const bgG = g.createLinearGradient(0, 0, 0, box);
+      bgG.addColorStop(0, "rgba(12, 18, 34, 0.82)");
+      bgG.addColorStop(1, "rgba(6, 9, 18, 0.88)");
+      g.fillStyle = bgG;
+      g.strokeStyle = "rgba(148, 163, 184, 0.52)";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      if (g.roundRect) g.roundRect(1, 1, box - 2, box - 2, 10);
+      else g.rect(1, 1, box - 2, box - 2);
+      g.fill();
+      g.stroke();
+
+      const cx = box * 0.5;
+      const cy = box * 0.5;
+      const rad = box * 0.37;
+
+      g.strokeStyle = "rgba(148, 163, 184, 0.12)";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(cx, cy, rad * 0.92, 0, Math.PI * 2);
+      g.stroke();
+
+      g.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const px = cx + pts[i].x * rad;
+        const py = cy + pts[i].y * rad;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.strokeStyle = "rgba(2, 6, 23, 0.95)";
+      g.lineWidth = compact ? 5.5 : 7.5;
+      g.stroke();
+      g.strokeStyle = "#cbd5e1";
+      g.lineWidth = compact ? 2.2 : 3.0;
+      g.stroke();
+
+      const fIdx = Math.floor((this.track.finishZ / this.track.totalLength) * pts.length) % pts.length;
+      const fp = pts[fIdx];
+      g.fillStyle = "#fde047";
+      g.fillRect(cx + fp.x * rad - 3, cy + fp.y * rad - 3, 6, 6);
+
+      this._minimapCache.set(box, c);
+      return c;
+    }
+
     _renderMinimap(ctx, W, viewH, player) {
       const pts = this.track.mapPoints;
       if (!pts || pts.length < 4) return;
       const compact = W < 700 || viewH < 320;
       const box = compact ? 76 : 116;
-      const pad = 10;
-      const x0 = pad;
-      const y0 = pad;
+      const x0 = 10;
+      const y0 = 10;
 
-      ctx.save();
-      const bgG = ctx.createLinearGradient(x0, y0, x0, y0 + box);
-      bgG.addColorStop(0, "rgba(12, 18, 34, 0.82)");
-      bgG.addColorStop(1, "rgba(6, 9, 18, 0.88)");
-      ctx.fillStyle = bgG;
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.52)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      if (ctx.roundRect) {
-        ctx.roundRect(x0, y0, box, box, 10);
-      } else {
-        ctx.rect(x0, y0, box, box);
-      }
-      ctx.fill();
-      ctx.stroke();
+      ctx.drawImage(this._getMinimapBase(box, compact), x0, y0);
 
       const cx = x0 + box * 0.5;
       const cy = y0 + box * 0.5;
       const rad = box * 0.37;
-
-      // Subtle GPS radar range ring
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, rad * 0.92, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Track casing + road ribbon
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const px = cx + pts[i].x * rad;
-        const py = cy + pts[i].y * rad;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = "rgba(2, 6, 23, 0.95)";
-      ctx.lineWidth = compact ? 5.5 : 7.5;
-      ctx.stroke();
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = compact ? 2.2 : 3.0;
-      ctx.stroke();
-
-      // Checkered Start/Finish tick
-      const fIdx = Math.floor((this.track.finishZ / this.track.totalLength) * pts.length) % pts.length;
-      const fp = pts[fIdx];
-      ctx.fillStyle = "#fde047";
-      ctx.fillRect(cx + fp.x * rad - 3, cy + fp.y * rad - 3, 6, 6);
 
       // Rival & Cop radar blips
       for (const r of this.racers) {
@@ -1803,8 +1816,6 @@
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
-      ctx.restore();
-
       ctx.restore();
     }
 
