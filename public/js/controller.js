@@ -73,9 +73,16 @@
   let myName = nameInput.value;
   let autoGas = true;
   let steerMode = "slider"; // slider | buttons | tilt
+  try {
+    const savedGas = localStorage.getItem("rr_autogas");
+    if (savedGas === "0") autoGas = false;
+    const savedMode = localStorage.getItem("rr_steermode");
+    if (savedMode === "slider" || savedMode === "buttons") steerMode = savedMode;
+  } catch (_) {}
   let lastRank = null;
 
   let analogSteer = 0;
+  let steerAnchorOffset = 0;
   let steerTouchId = null;
 
   const pressed = {
@@ -353,8 +360,20 @@
     sendWS({ type: "cmd", action: "lobby" });
   });
 
+  if (!autoGas) {
+    btnAutoGas.textContent = "MANUAL";
+    btnAutoGas.classList.remove("on");
+    btnGas.classList.remove("hidden");
+  }
+  if (steerMode === "buttons") {
+    btnSteerMode.textContent = "STEER: BUTTONS";
+    steerPad.classList.add("hidden");
+    steerButtons.classList.remove("hidden");
+  }
+
   btnAutoGas.addEventListener("click", () => {
     autoGas = !autoGas;
+    try { localStorage.setItem("rr_autogas", autoGas ? "1" : "0"); } catch (_) {}
     btnAutoGas.textContent = autoGas ? "AUTO-GAS" : "MANUAL";
     btnAutoGas.classList.toggle("on", autoGas);
     btnGas.classList.toggle("hidden", autoGas);
@@ -402,6 +421,7 @@
       steerButtons.classList.add("hidden");
       steerLabel.textContent = "SLIDE OR TAP TO STEER";
     }
+    try { localStorage.setItem("rr_steermode", steerMode); } catch (_) {}
     setSteerVisual(0);
     pressed.steerLeft = false;
     pressed.steerRight = false;
@@ -424,13 +444,17 @@
     syncInput(false);
   });
 
-  function computeAnalogFromClientX(clientX) {
+  function rawNormFromClientX(clientX) {
     const rect = steerPad.getBoundingClientRect();
     if (rect.width <= 10) return 0;
     const center = rect.left + rect.width * 0.5;
-    const raw = (clientX - center) / (rect.width * 0.39);
-    if (Math.abs(raw) < 0.06) return 0;
-    const rescaled = (Math.abs(raw) - 0.06) / 0.94;
+    return (clientX - center) / (rect.width * 0.39);
+  }
+
+  function computeAnalogFromClientX(clientX) {
+    const raw = rawNormFromClientX(clientX) - steerAnchorOffset;
+    if (Math.abs(raw) < 0.05) return 0;
+    const rescaled = (Math.abs(raw) - 0.05) / 0.85;
     return Math.sign(raw) * Math.min(1, rescaled);
   }
 
@@ -462,6 +486,8 @@
 
       if (steerMode !== "buttons" && steerTouchId === null && el.closest("#steer-pad")) {
         steerTouchId = t.identifier;
+        const initRaw = rawNormFromClientX(t.clientX);
+        steerAnchorOffset = Math.abs(initRaw) < 0.32 ? initRaw : 0;
         foundSteerTouch = t;
         continue;
       }
@@ -478,6 +504,7 @@
         setSteerVisual(computeAnalogFromClientX(foundSteerTouch.clientX));
       } else if (steerTouchId !== null) {
         steerTouchId = null;
+        steerAnchorOffset = 0;
         steerPad.classList.remove("active");
         setSteerVisual(0);
       }

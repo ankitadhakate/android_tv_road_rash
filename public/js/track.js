@@ -9,7 +9,7 @@
 
   const SEGMENT_LENGTH = 200;
   const RUMBLE_LENGTH = 3;
-  const ROAD_WIDTH = 2350;
+  const ROAD_WIDTH = 2050;
 
   const TRACKS = [
     {

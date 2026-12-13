@@ -23,7 +23,7 @@
   const HIT_WORDS = ["WHACK!", "CRACK!", "POW!", "SMASH!"];
 
   const PLAYER_CAM_DIST = 540;
-  const SPRITE_SCALE_MULT = 0.94; // Bold original Road Rash hero & traffic proportions
+  const SPRITE_SCALE_MULT = 1.04; // Bold original Road Rash hero & traffic proportions
 
   class RoadRashEngine {
     constructor(canvas, audio, callbacks) {
@@ -1041,7 +1041,8 @@
       ctx.fillRect(0, horizonY, W, viewH - horizonY + 4);
 
       // 2. Unified Aspect-Ratio Projection Math (Natural 16:9 highway proportions in 1P, 2P, 3P & 4P!)
-      const fov = player.nitroActive ? 104 : 95;
+      const speedFovBoost = Math.max(0, player.speed / player.maxSpeed - 0.65) * 18;
+      const fov = 95 + speedFovBoost + (player.nitroActive ? 8 : 0);
       const cameraDepth = 1 / Math.tan(((fov / 2) * Math.PI) / 180);
       const cameraHeight = 980 + player.airY * 0.55 + player.suspY * 0.65;
       const drawDistance = 155;
@@ -1291,8 +1292,8 @@
         const seg = visibleSegs[i];
         const s1 = seg.p1.screen;
         const s2 = seg.p2.screen;
-        const propScale = s1.scale * viewH * SPRITE_SCALE_MULT * 1.45;
-        const propScale2 = s2.scale * viewH * SPRITE_SCALE_MULT * 1.45;
+        const propScale = s1.scale * viewH * SPRITE_SCALE_MULT * 1.78;
+        const propScale2 = s2.scale * viewH * SPRITE_SCALE_MULT * 1.78;
 
         ctx.save();
         ctx.beginPath();
@@ -1512,15 +1513,20 @@
         ctx.fillRect(p.rx * W, p.ry * viewH, p.size, p.size);
       }
 
-      // Nitro speed streaks
-      if (player.nitroActive) {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
-        ctx.lineWidth = 2;
-        for (let i = 0; i < 8; i++) {
-          const ang = (i / 8) * Math.PI * 2 + this.time * 3;
+      // High-speed & Nitro peripheral motion streaks
+      const speedRatioVis = player.speed / player.maxSpeed;
+      if (player.nitroActive || speedRatioVis > 0.78) {
+        const streakAlpha = player.nitroActive ? 0.45 : Math.min(0.24, (speedRatioVis - 0.78) * 0.75);
+        ctx.strokeStyle = player.nitroActive
+          ? `rgba(56, 189, 248, ${streakAlpha})`
+          : `rgba(248, 250, 252, ${streakAlpha.toFixed(2)})`;
+        ctx.lineWidth = player.nitroActive ? 2.2 : 1.5;
+        const count = player.nitroActive ? 10 : 8;
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2 + this.time * (player.nitroActive ? 3.5 : 2.2);
           ctx.beginPath();
-          ctx.moveTo(W * 0.5 + Math.cos(ang) * W * 0.32, viewH * 0.5 + Math.sin(ang) * viewH * 0.32);
-          ctx.lineTo(W * 0.5 + Math.cos(ang) * W * 0.62, viewH * 0.5 + Math.sin(ang) * viewH * 0.62);
+          ctx.moveTo(W * 0.5 + Math.cos(ang) * W * 0.36, viewH * 0.5 + Math.sin(ang) * viewH * 0.36);
+          ctx.lineTo(W * 0.5 + Math.cos(ang) * W * 0.65, viewH * 0.5 + Math.sin(ang) * viewH * 0.65);
           ctx.stroke();
         }
       }
