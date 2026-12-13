@@ -25,6 +25,13 @@
   const PLAYER_CAM_DIST = 540;
   const SPRITE_SCALE_MULT = 1.04; // Bold original Road Rash hero & traffic proportions
 
+  const ZONE_TITLES = {
+    0: ["GOLDEN BEACH HWY 1", "BIG SUR COASTAL CLIFFS", "SANTA CRUZ SEASIDE", "REDWOOD COASTAL HILLS", "PACIFIC LAGOON BRIDGE"],
+    1: ["PONDEROSA FOOTHILLS", "GRANITE CANYON GORGE", "HIGH SIERRA SNOW PASS", "ALPINE GORGE BRIDGE", "TIMBER VALLEY SPRINT"],
+    2: ["NAPA VINEYARD ESTATES", "SILVERADO BARNS", "ST. HELENA HISTORIC TOWN", "OAK CREEK STONE BRIDGE", "NAPA VALLEY EXPRESS"],
+    3: ["BAYSHORE NEON FREEWAY", "MIDNIGHT DINER STRIP", "SAN FRANCISCO BAY BRIDGE", "HARBOR INDUSTRIAL CORRIDOR", "PENINSULA COASTAL EXPRESS"],
+  };
+
   class RoadRashEngine {
     constructor(canvas, audio, callbacks) {
       this.canvas = canvas;
@@ -188,6 +195,11 @@
         flashTimer: 0,
         shakeTimer: 0,
         scrapeCooldown: 0,
+        nearMissCooldown: 0,
+        lastGear: 1,
+        currentZone: 0,
+        zoneBannerTimer: 3.0,
+        zoneBannerText: (ZONE_TITLES[this.track.config.id] || ZONE_TITLES[0])[0],
         nearestRival: null,
         strikeTarget: null,
         kos: 0,
@@ -573,6 +585,7 @@
         r.scrapeCooldown = 0.45;
         r.vx += (r.lean >= 0 ? 1 : -1) * 1.55;
         r.shakeTimer = 0.2;
+        seg.skidX = r.x;
         if (r.isHuman) {
           this.audio.playScrape();
           this._sendHaptic(r, "hurt");
@@ -580,9 +593,44 @@
         }
       }
 
+      // Stamp Persistent Rubber Tire Skidmarks on Threshold Braking or Mid-Corner Tire Slip!
+      if (
+        r.airY <= 1 &&
+        !offRoad &&
+        ((inp.brake && r.speed > 5600) || (Math.abs(r.lean) > 0.72 && inp.brake && r.speed > 3800))
+      ) {
+        seg.skidX = r.x;
+      }
+
+      // Titanium Knee-Slider Sparks at Extreme High-Speed Lean!
+      if (r.isHuman && !offRoad && r.airY <= 1 && Math.abs(r.lean) > 0.86 && r.speed > 7800 && Math.random() < 0.45) {
+        const kDir = r.lean > 0 ? 1 : -1;
+        this._spawnFx(r.id, 0.5 + kDir * 0.06, 0.88, -kDir * (0.35 + Math.random() * 0.5), -0.3 - Math.random() * 0.35, "#fde047", 3.5, 0.24);
+      }
+
       // Subtle cornering tire-scrub when leaning hard at high speed
       if (Math.abs(r.lean) > 0.65 && r.speed > 6500 && !r.nitroActive) {
         r.speed -= Math.abs(r.lean) * 650 * dt;
+      }
+
+      // 6-Speed Gearbox Shift Kick & Exhaust Backfire Pop!
+      if (r.nearMissCooldown > 0) r.nearMissCooldown -= dt;
+      if (r.zoneBannerTimer > 0) r.zoneBannerTimer = Math.max(0, r.zoneBannerTimer - dt);
+      const { gear: curGear } = this.audio.getGearAndRpm(Math.min(1.25, r.speed / r.maxSpeed), r.airY > 8);
+      if (curGear !== r.lastGear) {
+        if (curGear > r.lastGear && r.speed > 4200 && r.isHuman) {
+          r.suspVy += 26; // Crisp upshift squat
+          this._spawnFx(r.id, 0.5, 0.90, (Math.random() - 0.5) * 0.3, 0.25, "#38bdf8", 4.5, 0.16);
+        }
+        r.lastGear = curGear;
+      }
+
+      // GTA-Style Scenic Zone Transition Banner!
+      if (r.isHuman && seg.zone !== undefined && seg.zone !== r.currentZone) {
+        r.currentZone = seg.zone;
+        const titles = ZONE_TITLES[this.track.config.id] || ZONE_TITLES[0];
+        r.zoneBannerText = titles[seg.zone] || this.track.config.name;
+        r.zoneBannerTimer = 3.2;
       }
 
       // Subtle melee pace-match while swinging next to a rival
@@ -740,8 +788,14 @@
                 r.vx += (dxCar >= 0 ? 1 : -1) * 0.9;
               }
               break;
-            } else if (r.isHuman && absDx < halfW + 0.18 && r.speed > 7500) {
-              r.nitro = Math.min(100, r.nitro + 85 * dt);
+            } else if (r.isHuman && absDx < halfW + 0.20 && r.speed > 7400) {
+              r.nitro = Math.min(100, r.nitro + 95 * dt);
+              if (car.oncoming && dz < 95 && r.nearMissCooldown <= 0) {
+                r.nearMissCooldown = 1.6;
+                r.nitro = Math.min(100, r.nitro + 9);
+                this._sendHaptic(r, "nitro");
+                this._addPopup(r.id, "NEAR MISS! +NITRO", "#38bdf8");
+              }
             }
           }
         }
@@ -1097,28 +1151,51 @@
         const x1 = seg.p1.screen.x, y1 = seg.p1.screen.y + 0.6, w1 = seg.p1.screen.w;
         const x2 = seg.p2.screen.x, y2 = seg.p2.screen.y - 0.4, w2 = seg.p2.screen.w;
 
-        // Terrain / Grass / Water band (strictly above yBot so it NEVER overwrites closer road!)
+        // Terrain / Grass / Animated Ocean & Bay Water band (strictly above yBot so ZERO bleed!)
         if (bandH > 0) {
           ctx.fillStyle = seg.color.grass;
           ctx.fillRect(0, yTop, W, bandH);
-          // Roadside Ocean / River / Bay Water!
+          // Subtle distance terrain shading for natural depth
+          if (n < 70) {
+            ctx.fillStyle = seg.index % 2 === 0 ? "rgba(0,0,0,0.035)" : "rgba(255,255,255,0.025)";
+            ctx.fillRect(0, yTop, W, bandH);
+          }
+
+          // Animated Ocean / River / Bay Water with Shoreline Surf & Sun-Path Shimmer!
           if (seg.waterSide !== 0) {
-            const shEdgeL = Math.max(0, x1 - w1 * 1.24);
-            const shEdgeR = Math.min(W, x1 + w1 * 1.24);
-            ctx.fillStyle = cfg.waterColor || "#155494";
+            const shEdgeL = Math.max(0, x1 - w1 * 1.25);
+            const shEdgeR = Math.min(W, x1 + w1 * 1.25);
+            const wavePhase = Math.sin(seg.index * 0.65 - this.time * 4.2);
+            const isNightWater = !!cfg.citySkyline;
+
             if (seg.waterSide === -1 || seg.waterSide === 2) {
+              ctx.fillStyle = cfg.waterColor || "#155494";
               ctx.fillRect(0, yTop, shEdgeL, bandH);
-              if (seg.index % 3 === 0 && bandH > 1) {
-                ctx.fillStyle = cfg.waterFoam || "rgba(186,230,253,0.45)";
-                ctx.fillRect(Math.max(0, shEdgeL - w1 * 0.25), yTop, w1 * 0.14, Math.max(1, bandH * 0.55));
-                ctx.fillStyle = cfg.waterColor || "#155494";
+              // Subtle alternating deep-ocean wave troughs
+              if (wavePhase > 0.15) {
+                ctx.fillStyle = isNightWater ? "rgba(56, 189, 248, 0.08)" : "rgba(125, 211, 252, 0.14)";
+                ctx.fillRect(0, yTop, shEdgeL * 0.92, Math.max(1, bandH * 0.5));
+              }
+              // Rolling white shoreline surf foam & wet-sand verge (when not under high bridge)
+              if (!seg.isBridge && shEdgeL > 4) {
+                const surfOsc = (Math.sin(seg.index * 0.35 - this.time * 3.1) * 0.5 + 0.5) * w1 * 0.08;
+                const foamW = Math.max(2, w1 * 0.065);
+                ctx.fillStyle = "rgba(240, 249, 255, 0.72)";
+                ctx.fillRect(Math.max(0, shEdgeL - foamW - surfOsc), yTop, foamW, bandH);
               }
             }
             if (seg.waterSide === 1 || seg.waterSide === 2) {
+              ctx.fillStyle = cfg.waterColor || "#155494";
               ctx.fillRect(shEdgeR, yTop, W - shEdgeR, bandH);
-              if (seg.index % 3 === 1 && bandH > 1) {
-                ctx.fillStyle = cfg.waterFoam || "rgba(186,230,253,0.45)";
-                ctx.fillRect(shEdgeR + w1 * 0.12, yTop, w1 * 0.14, Math.max(1, bandH * 0.55));
+              if (wavePhase < -0.15) {
+                ctx.fillStyle = isNightWater ? "rgba(56, 189, 248, 0.08)" : "rgba(125, 211, 252, 0.14)";
+                ctx.fillRect(shEdgeR + (W - shEdgeR) * 0.08, yTop, (W - shEdgeR) * 0.92, Math.max(1, bandH * 0.5));
+              }
+              if (!seg.isBridge && shEdgeR < W - 4) {
+                const surfOsc = (Math.cos(seg.index * 0.35 - this.time * 3.1) * 0.5 + 0.5) * w1 * 0.08;
+                const foamW = Math.max(2, w1 * 0.065);
+                ctx.fillStyle = "rgba(240, 249, 255, 0.72)";
+                ctx.fillRect(shEdgeR + surfOsc, yTop, foamW, bandH);
               }
             }
           }
@@ -1132,9 +1209,13 @@
           }
         }
 
-        // Graded Dirt / Gravel Highway Shoulders
+        // Soft Feathered Outer Gravel Transition Strip + Graded Highway Shoulders
         const sh1 = w1 * 0.22;
         const sh2 = w2 * 0.22;
+        const vg1 = w1 * 0.30;
+        const vg2 = w2 * 0.30;
+        drawQuad(ctx, x1 - w1 - vg1, y1, x1 - w1 - sh1, y1, x2 - w2 - sh2, y2, x2 - w2 - vg2, y2, "rgba(25, 22, 18, 0.16)");
+        drawQuad(ctx, x1 + w1 + sh1, y1, x1 + w1 + vg1, y1, x2 + w2 + vg2, y2, x2 + w2 + sh2, y2, "rgba(25, 22, 18, 0.16)");
         drawQuad(ctx, x1 - w1 - sh1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - sh2, y2, seg.color.shoulder);
         drawQuad(ctx, x1 + w1, y1, x1 + w1 + sh1, y1, x2 + w2 + sh2, y2, x2 + w2, y2, seg.color.shoulder);
 
@@ -1148,6 +1229,23 @@
 
         // Solid Seamless Highway Asphalt
         drawQuad(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, seg.color.road);
+
+        // Fresnel Sun / Sunset / Neon Specular Glint Strip Down the Asphalt CenterCrown
+        if (!seg.isFinish && n > 6) {
+          const fresnelAlpha = Math.min(0.14, (n / drawDistance) * 0.16);
+          const sheenCol = cfg.citySkyline
+            ? `rgba(129, 140, 248, ${(fresnelAlpha * 0.85).toFixed(3)})`
+            : cfg.propSet === "coast"
+            ? `rgba(253, 186, 116, ${fresnelAlpha.toFixed(3)})`
+            : `rgba(241, 245, 249, ${(fresnelAlpha * 0.72).toFixed(3)})`;
+          drawQuad(
+            ctx,
+            x1 - w1 * 0.34, y1, x1 + w1 * 0.34, y1,
+            x2 + w2 * 0.34, y2, x2 - w2 * 0.34, y2,
+            sheenCol
+          );
+        }
+
         // Subtle hill-slope lighting on the road surface too!
         if (Math.abs(seg.shade) > 0.05) {
           drawQuad(
@@ -1157,6 +1255,15 @@
               ? `rgba(255, 248, 220, ${(seg.shade * 0.09).toFixed(3)})`
               : `rgba(8, 12, 28, ${(-seg.shade * 0.15).toFixed(3)})`
           );
+        }
+
+        // Persistent Rubber Tire Skidmarks on Asphalt!
+        if (seg.skidX !== undefined && !seg.isFinish) {
+          const sk1 = x1 + w1 * seg.skidX;
+          const sk2 = x2 + w2 * seg.skidX;
+          const kw1 = Math.max(1.2, w1 * 0.022);
+          const kw2 = Math.max(0.6, w2 * 0.022);
+          drawQuad(ctx, sk1 - kw1, y1, sk1 + kw1, y1, sk2 + kw2, y2, sk2 - kw2, y2, "rgba(8, 9, 12, 0.58)");
         }
 
         // Subtle Darker Tire-Track Wear Grooves in Left & Right Lanes
@@ -1531,9 +1638,38 @@
         }
       }
 
-      // 6. Iconic Original Road Rash Rear-View Mirrors (shows approaching riders & cops behind!)
+      // 6. Iconic Original Road Rash Rear-View Mirrors + GPS Radar Minimap + GTA Scenic Zone Title!
       this._renderRearViewMirror(ctx, W, player);
       this._renderMinimap(ctx, W, viewH, player);
+
+      if (player.zoneBannerTimer > 0 && player.zoneBannerText) {
+        const zAlpha = Math.min(1, player.zoneBannerTimer / 0.6, (3.2 - player.zoneBannerTimer + 0.35) / 0.5);
+        const compactZ = W < 700 || viewH < 320;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, zAlpha));
+        const zFont = compactZ ? 11 : 14;
+        ctx.font = `900 ${zFont}px system-ui, sans-serif`;
+        const tw = ctx.measureText(player.zoneBannerText).width;
+        const bw = tw + (compactZ ? 24 : 34);
+        const bh = compactZ ? 26 : 34;
+        const bx = W - bw - 12;
+        const by = 10;
+        ctx.fillStyle = "rgba(9, 13, 26, 0.78)";
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 6);
+        else ctx.rect(bx, by, bw, bh);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(bx, by, 4, bh);
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText(player.zoneBannerText, bx + bw - (compactZ ? 9 : 13), by + bh * 0.52);
+        ctx.restore();
+      }
 
       // 7. Combat & Event Popups
       for (const pop of this.popups) {
@@ -1566,18 +1702,21 @@
       const pts = this.track.mapPoints;
       if (!pts || pts.length < 4) return;
       const compact = W < 700 || viewH < 320;
-      const box = compact ? 74 : 112;
+      const box = compact ? 76 : 116;
       const pad = 10;
       const x0 = pad;
       const y0 = pad;
 
       ctx.save();
-      ctx.fillStyle = "rgba(8, 12, 24, 0.72)";
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      const bgG = ctx.createLinearGradient(x0, y0, x0, y0 + box);
+      bgG.addColorStop(0, "rgba(12, 18, 34, 0.82)");
+      bgG.addColorStop(1, "rgba(6, 9, 18, 0.88)");
+      ctx.fillStyle = bgG;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.52)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       if (ctx.roundRect) {
-        ctx.roundRect(x0, y0, box, box, 8);
+        ctx.roundRect(x0, y0, box, box, 10);
       } else {
         ctx.rect(x0, y0, box, box);
       }
@@ -1588,7 +1727,14 @@
       const cy = y0 + box * 0.5;
       const rad = box * 0.37;
 
-      // Track outline
+      // Subtle GPS radar range ring
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Track casing + road ribbon
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
         const px = cx + pts[i].x * rad;
@@ -1597,20 +1743,20 @@
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.strokeStyle = "rgba(15, 23, 42, 0.95)";
-      ctx.lineWidth = compact ? 5 : 6.5;
+      ctx.strokeStyle = "rgba(2, 6, 23, 0.95)";
+      ctx.lineWidth = compact ? 5.5 : 7.5;
       ctx.stroke();
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = compact ? 2 : 2.6;
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = compact ? 2.2 : 3.0;
       ctx.stroke();
 
-      // Start/Finish marker
+      // Checkered Start/Finish tick
       const fIdx = Math.floor((this.track.finishZ / this.track.totalLength) * pts.length) % pts.length;
       const fp = pts[fIdx];
       ctx.fillStyle = "#fde047";
       ctx.fillRect(cx + fp.x * rad - 3, cy + fp.y * rad - 3, 6, 6);
 
-      // Rival & Cop dots
+      // Rival & Cop radar blips
       for (const r of this.racers) {
         if (r === player) continue;
         const frac = (((r.z % this.track.totalLength) + this.track.totalLength) % this.track.totalLength) / this.track.totalLength;
@@ -1621,58 +1767,71 @@
         ctx.beginPath();
         if (r.isCop) {
           ctx.fillStyle = Math.floor(this.time * 10) % 2 === 0 ? "#ef4444" : "#38bdf8";
-          ctx.arc(rx, ry, compact ? 2.6 : 3.4, 0, Math.PI * 2);
+          ctx.arc(rx, ry, compact ? 2.8 : 3.6, 0, Math.PI * 2);
         } else if (r.isHuman) {
           ctx.fillStyle = r.color;
-          ctx.arc(rx, ry, compact ? 3 : 3.8, 0, Math.PI * 2);
+          ctx.arc(rx, ry, compact ? 3.2 : 4.0, 0, Math.PI * 2);
         } else {
-          ctx.fillStyle = "rgba(226, 232, 240, 0.68)";
-          ctx.arc(rx, ry, compact ? 1.8 : 2.3, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(226, 232, 240, 0.72)";
+          ctx.arc(rx, ry, compact ? 1.9 : 2.4, 0, Math.PI * 2);
         }
         ctx.fill();
       }
 
-      // Current player pulsing dot
+      // Directional GTA-style Player Heading Chevron Arrow!
       const pFrac = (((player.z % this.track.totalLength) + this.track.totalLength) % this.track.totalLength) / this.track.totalLength;
       const pIdx = Math.floor(pFrac * pts.length) % pts.length;
+      const nextPIdx = (pIdx + 2) % pts.length;
       const pp = pts[pIdx];
+      const pn = pts[nextPIdx];
       const px = cx + pp.x * rad;
       const py = cy + pp.y * rad;
+      const headAng = Math.atan2(pn.y - pp.y, pn.x - pp.x);
+      const aSz = compact ? 5.2 : 6.8;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(headAng);
       ctx.beginPath();
-      ctx.arc(px, py, compact ? 4 : 5, 0, Math.PI * 2);
+      ctx.moveTo(aSz, 0);
+      ctx.lineTo(-aSz * 0.75, -aSz * 0.68);
+      ctx.lineTo(-aSz * 0.35, 0);
+      ctx.lineTo(-aSz * 0.75, aSz * 0.68);
+      ctx.closePath();
       ctx.fillStyle = player.color;
       ctx.fill();
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
+      ctx.restore();
 
       ctx.restore();
     }
 
     _renderRearViewMirror(ctx, W, player) {
-      const mw = Math.min(156, W * 0.22);
-      const mh = 34;
+      const mw = Math.min(164, W * 0.22);
+      const mh = 36;
       const mx = W / 2 - mw / 2;
       const my = 10;
 
       ctx.save();
-      // Chrome-rimmed mirror housing
-      ctx.fillStyle = "#181a24";
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 2.5;
-      ctx.fillRect(mx, my, mw, mh);
-      ctx.strokeRect(mx, my, mw, mh);
+      ctx.fillStyle = "#111522";
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(mx, my, mw, mh, 6);
+      else ctx.rect(mx, my, mw, mh);
+      ctx.fill();
+      ctx.stroke();
 
-      // Sky + rear road trapezoid inside mirror
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(mx + 2, my + 2, mw - 4, mh * 0.44);
       ctx.fillStyle = "#334155";
-      ctx.fillRect(mx + 2, my + 2 + mh * 0.44, mw - 4, mh * 0.52);
+      ctx.fillRect(mx + 2, my + 2 + mh * 0.44, mw - 4, mh * 0.50);
 
-      // Plot riders directly behind player (within 2600 units)
       for (const other of this.racers) {
         if (other === player || other.crashed) continue;
-        const behind = player.z - other.z;
+        const behind = loopDeltaZ(player.z, other.z, this.track.totalLength);
         if (behind > 40 && behind < 2600) {
           const prox = 1 - behind / 2600;
           const relX = Math.max(-1, Math.min(1, (other.x - player.x) * 0.7));
@@ -1692,25 +1851,31 @@
       ctx.restore();
     }
 
-    // ==================== ZERO-OVERLAP CLASSIC ROAD RASH COCKPIT DASHBOARD ====================
+    // ==================== NEXT-GEN BRUSHED-CARBON SUPERBIKE INSTRUMENT CLUSTER ====================
     _renderCockpitDash(ctx, x0, y0, W, H, p) {
       ctx.save();
       ctx.translate(x0, y0);
 
       const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      bgGrad.addColorStop(0, "#272a36");
-      bgGrad.addColorStop(0.14, "#151722");
-      bgGrad.addColorStop(1, "#090a10");
+      bgGrad.addColorStop(0, "#2b3040");
+      bgGrad.addColorStop(0.10, "#151824");
+      bgGrad.addColorStop(0.55, "#0d1018");
+      bgGrad.addColorStop(1, "#06080d");
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      ctx.fillStyle = "#4b5268";
-      ctx.fillRect(0, 0, W, 2);
+      // Brushed titanium top bevel rim
+      const rimG = ctx.createLinearGradient(0, 0, W, 0);
+      rimG.addColorStop(0, "#475569");
+      rimG.addColorStop(0.5, "#94a3b8");
+      rimG.addColorStop(1, "#475569");
+      ctx.fillStyle = rimG;
+      ctx.fillRect(0, 0, W, 2.5);
 
       const compact = W < 680 || H < 62;
       const pad = compact ? 10 : 18;
 
-      // 1. LEFT POD (0% .. 32%): Rider Badge, Weapon, Stamina & Nitro
+      // 1. LEFT POD (0% .. 32%): Rider Badge, Weapon, Segmented Armor/Health & Nitro
       ctx.fillStyle = p.color;
       ctx.fillRect(pad, 7, 5, H - 14);
 
@@ -1721,47 +1886,53 @@
       const wName = p.weapon === "chain" ? "⛓ CHAIN" : p.weapon === "club" ? "🏏 CLUB" : "👊 FISTS";
       ctx.fillText(`P${p.slot + 1} ${p.name} · ${wName}`, pad + 11, compact ? 19 : 24);
 
-      const barW = Math.min(compact ? 150 : 220, W * 0.25);
+      const barW = Math.min(compact ? 150 : 225, W * 0.25);
       const barH = compact ? 7 : 10;
       const hpY = compact ? 25 : 33;
 
-      ctx.fillStyle = "#090a0f";
+      ctx.fillStyle = "#05070c";
       ctx.fillRect(pad + 11, hpY, barW, barH);
+      const hpW = barW * Math.max(0, p.hp / 100);
       ctx.fillStyle = p.hp > 50 ? "#22c55e" : p.hp > 25 ? "#eab308" : "#ef4444";
-      ctx.fillRect(pad + 11, hpY, barW * Math.max(0, p.hp / 100), barH);
+      ctx.fillRect(pad + 11, hpY, hpW, barH);
+      ctx.fillStyle = "rgba(255,255,255,0.25)";
+      ctx.fillRect(pad + 11, hpY, hpW, Math.max(1.5, barH * 0.35));
 
       const nitY = hpY + barH + 5;
-      ctx.fillStyle = "#090a0f";
+      ctx.fillStyle = "#05070c";
       ctx.fillRect(pad + 11, nitY, barW, barH - 1);
+      const nitW = barW * Math.max(0, p.nitro / 100);
       ctx.fillStyle = p.nitroActive ? "#ffffff" : "#38bdf8";
-      ctx.fillRect(pad + 11, nitY, barW * Math.max(0, p.nitro / 100), barH - 1);
+      ctx.fillRect(pad + 11, nitY, nitW, barH - 1);
+      ctx.fillStyle = "rgba(255,255,255,0.30)";
+      ctx.fillRect(pad + 11, nitY, nitW, Math.max(1.5, (barH - 1) * 0.35));
 
-      // 2. CENTER POD (34% .. 66%): Properly Spaced RPM Dial | Digital MPH & Lap | Speedo Dial
+      // 2. CENTER POD (34% .. 66%): Illuminated RPM Tachometer | Digital MPH & Gear | Speedometer
       const cx = W * 0.5;
       const speedRatio = Math.min(1.25, p.speed / p.maxSpeed);
       const { gear, rpm } = this.audio.getGearAndRpm(speedRatio, p.airY > 8);
       const mph = Math.round((p.speed / p.maxSpeed) * 165);
 
-      const dialR = Math.min(compact ? 19 : 25, H * 0.35);
-      const dialOffset = compact ? 92 : 114;
+      const dialR = Math.min(compact ? 19 : 26, H * 0.36);
+      const dialOffset = compact ? 94 : 118;
       this._drawDial(ctx, cx - dialOffset, H * 0.56, dialR, rpm, "RPM", "#ef4444");
       this._drawDial(ctx, cx + dialOffset, H * 0.56, dialR, Math.min(1, mph / 180), "MPH", "#facc15");
 
       // Center Digital Speed + Gear + Miles Remaining
       ctx.textAlign = "center";
       ctx.fillStyle = p.nitroActive ? "#38bdf8" : "#fde047";
-      ctx.font = `900 ${compact ? 20 : 26}px ui-monospace, SFMono-Regular, monospace`;
+      ctx.font = `900 ${compact ? 20 : 27}px ui-monospace, SFMono-Regular, monospace`;
       ctx.fillText(`${mph}`, cx, compact ? 28 : 34);
 
       const remFrac = Math.max(0, 1 - p.totalDist / this.totalRaceDist);
       const totalMiles = (this.track.config.miles || 5.5) * this.totalLaps;
       const remMiles = (remFrac * totalMiles).toFixed(1);
       const curLap = Math.min(this.totalLaps, p.lap);
-      ctx.fillStyle = "#94a3b8";
+      ctx.fillStyle = "#cbd5e1";
       ctx.font = `800 ${compact ? 10 : 12}px ui-monospace, monospace`;
       ctx.fillText(`G${gear} · L${curLap}/${this.totalLaps} · ${remMiles} MI`, cx, compact ? 45 : 54);
 
-      // 3. RIGHT POD (68% .. 100%): Race Position + Classic Road Rash Opponent Duel Meter
+      // 3. RIGHT POD (68% .. 100%): Race Position + Rival Lock-On Duel Meter
       const suffix = p.rank === 1 ? "ST" : p.rank === 2 ? "ND" : p.rank === 3 ? "RD" : "TH";
       ctx.textAlign = "right";
       ctx.fillStyle = p.rank === 1 ? "#fde047" : "#f8fafc";
@@ -1770,7 +1941,7 @@
 
       const rival = p.nearestRival;
       if (rival && Math.abs(loopDeltaZ(rival.z, p.z, this.track.totalLength)) < 1300) {
-        const rBarW = Math.min(compact ? 135 : 190, W * 0.23);
+        const rBarW = Math.min(compact ? 135 : 195, W * 0.23);
         const rX = W - pad - rBarW;
         const rY = compact ? 38 : 46;
 
@@ -1782,10 +1953,13 @@
           rY - 4
         );
 
-        ctx.fillStyle = "#090a0f";
+        ctx.fillStyle = "#05070c";
         ctx.fillRect(rX, rY, rBarW, barH);
+        const rw = rBarW * Math.max(0, rival.hp / 100);
         ctx.fillStyle = rival.hp > 50 ? "#22c55e" : rival.hp > 25 ? "#eab308" : "#ef4444";
-        ctx.fillRect(rX, rY, rBarW * Math.max(0, rival.hp / 100), barH);
+        ctx.fillRect(rX, rY, rw, barH);
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fillRect(rX, rY, rw, Math.max(1.5, barH * 0.35));
       } else {
         ctx.font = `700 ${compact ? 10 : 12}px system-ui, sans-serif`;
         ctx.fillStyle = "#64748b";
@@ -1798,34 +1972,50 @@
     _drawDial(ctx, x, y, r, frac, label, needleColor) {
       ctx.save();
       ctx.translate(x, y);
-      ctx.fillStyle = "#090a10";
+      ctx.fillStyle = "#05070d";
       ctx.beginPath();
-      ctx.arc(0, 0, r, Math.PI * 0.78, Math.PI * 2.22);
+      ctx.arc(0, 0, r + 2, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = "#475569";
-      ctx.lineWidth = 2.5;
+      // Track ring
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, r, Math.PI * 0.85, Math.PI * 2.15);
+      ctx.arc(0, 0, r, Math.PI * 0.82, Math.PI * 2.18);
       ctx.stroke();
 
-      ctx.strokeStyle = "#dc2626";
+      // Active illuminated progress arc!
+      const clamped = Math.max(0, Math.min(1.05, frac));
+      const endAng = Math.PI * 0.82 + clamped * (Math.PI * 1.36);
+      ctx.strokeStyle = clamped > 0.85 ? "#ef4444" : needleColor;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, r, Math.PI * 1.9, Math.PI * 2.15);
+      ctx.arc(0, 0, r, Math.PI * 0.82, endAng);
       ctx.stroke();
 
-      const ang = Math.PI * 0.85 + Math.max(0, Math.min(1.05, frac)) * (Math.PI * 1.3);
-      ctx.strokeStyle = needleColor;
+      // Redline danger zone tick
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3.5, Math.PI * 1.92, Math.PI * 2.18);
+      ctx.stroke();
+
+      // Glowing needle + center cap
+      ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(ang) * (r - 3), Math.sin(ang) * (r - 3));
+      ctx.lineTo(Math.cos(endAng) * (r - 2), Math.sin(endAng) * (r - 2));
       ctx.stroke();
+      ctx.fillStyle = needleColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+      ctx.fill();
 
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = `800 ${Math.max(8, Math.round(r * 0.4))}px system-ui, sans-serif`;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = `800 ${Math.max(8, Math.round(r * 0.38))}px system-ui, sans-serif`;
       ctx.textAlign = "center";
-      ctx.fillText(label, 0, r * 0.62);
+      ctx.fillText(label, 0, r * 0.68);
       ctx.restore();
     }
 

@@ -364,6 +364,8 @@
     if (gameState === "lobby") {
       if (e.key === "ArrowLeft") selectTrack(selectedTrack - 1);
       else if (e.key === "ArrowRight") selectTrack(selectedTrack + 1);
+      else if (e.key === "ArrowUp") selectLaps(selectedLaps + 1);
+      else if (e.key === "ArrowDown") selectLaps(selectedLaps - 1);
       else if (e.key === "Enter") {
         if (connectedPlayers.length > 0) startRace(false);
         else startRace(true);

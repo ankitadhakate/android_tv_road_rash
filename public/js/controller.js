@@ -299,12 +299,25 @@
 
     ws.onclose = () => {
       if (mySlot !== null) {
-        joinError.textContent = "Connection dropped — tap JOIN RACE to reclaim your bike!";
-        showView(joinView);
-        mySlot = null;
+        // Seamless background auto-reconnect so Wi-Fi blips or wake-from-lock never kick players off their bike!
+        if (hudTag) hudTag.textContent = `P${mySlot + 1} · RECONNECTING...`;
+        setTimeout(() => {
+          if (!ws || ws.readyState === WebSocket.CLOSED) {
+            connectAndJoin();
+          }
+        }, 800);
       }
     };
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      requestWakeLock();
+      if (mySlot !== null && (!ws || ws.readyState === WebSocket.CLOSED)) {
+        connectAndJoin();
+      }
+    }
+  });
 
   function applyGameState(state) {
     if (state === "racing") {
