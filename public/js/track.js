@@ -148,7 +148,8 @@
         color: {
           road: dark ? cfg.roadDark : cfg.roadLight,
           shoulder: dark ? cfg.shoulderDark : cfg.shoulderLight,
-          grass: dark ? cfg.grassDark : cfg.grassLight,
+          grass: cfg.grassLight,
+          curb: Math.abs(curve) > 1.15 ? (dark ? "#dc2626" : "#f8fafc") : null,
           edge: cfg.edgeLine,
           centerSolid: !passingZone ? cfg.centerLine : null,
           centerDash: passingZone && !dark ? cfg.centerLine : null,
@@ -411,7 +412,7 @@
           seg.waterSide = -1;
           seg.wallSide = 1;
           seg.wallType = "cliff";
-          seg.color.grass = dark ? "#8c7352" : "#9c8260";
+          seg.color.grass = "#947a58";
           if (i % 12 === 0) {
             seg.props.push({ type: "boulder", offset: 1.38 + rand() * 0.3, scale: 0.95 + rand() * 0.4, collidable: "hard", hitWidth: 0.22 });
           }
@@ -424,7 +425,7 @@
         } else if (zone === 2) {
           // Seaside Beach Town
           seg.color.shoulder = dark ? "#94a3b8" : "#cbd5e1";
-          seg.color.grass = dark ? "#4a6b38" : "#567c42";
+          seg.color.grass = "#50743d";
           if (i % 110 === 40) seg.isCrosswalk = true;
           if (i % 12 === 0) {
             seg.props.push({ type: "lamp", variant: "L", offset: -1.32, scale: 1.0, collidable: "hard", hitWidth: 0.12 });
@@ -444,7 +445,7 @@
           }
         } else if (zone === 3) {
           // Redwood & Eucalyptus Coastal Hills
-          seg.color.grass = dark ? "#2e5c2b" : "#386e34";
+          seg.color.grass = "#336530";
           seg.color.shoulder = dark ? "#7a6448" : "#8c7454";
           seg.fenceSide = -1;
           seg.hasPowerLine = true;
@@ -497,7 +498,7 @@
           // Granite Canyon Gorge
           seg.wallSide = seg.index % 400 < 200 ? -1 : 1;
           seg.wallType = "granite";
-          seg.color.grass = dark ? "#4a4e57" : "#5a5f6b";
+          seg.color.grass = "#525761";
           seg.color.shoulder = dark ? "#686159" : "#787066";
           if (i % 10 === 0) {
             seg.props.push({ type: "boulder", offset: -seg.wallSide * (1.38 + rand() * 0.35), scale: 1.05 + rand() * 0.3, collidable: "hard", hitWidth: 0.22 });
@@ -507,7 +508,7 @@
           }
         } else if (zone === 2) {
           // High-Altitude Snow Pass!
-          seg.color.grass = dark ? "#cbd5e1" : "#e2e8f0";
+          seg.color.grass = "#d8e2ec";
           seg.color.shoulder = dark ? "#94a3b8" : "#cbd5e1";
           seg.color.road = dark ? "#3b4252" : "#434c5e";
           if (i % 3 === 0) {
@@ -568,7 +569,7 @@
           }
         } else if (zone === 1) {
           // Rustic Farmland & Red Barns
-          seg.color.grass = dark ? "#6b7c2b" : "#7c8e34";
+          seg.color.grass = "#748530";
           seg.fenceSide = -1;
           if (i % 4 === 0) {
             seg.props.push({ type: "oak", offset: -1.6 - rand() * 0.65, scale: 0.98 + rand() * 0.35, collidable: "hard", hitWidth: 0.18 });
@@ -601,7 +602,7 @@
             seg.color.road = dark ? "#52525b" : "#62626d";
             seg.color.shoulder = dark ? "#71717a" : "#a1a1aa";
           } else {
-            seg.color.grass = dark ? "#8c7a32" : "#9e8b3b";
+            seg.color.grass = "#968337";
             if (i % 4 === 0) {
               seg.props.push({ type: "oak", offset: -1.58 - rand() * 0.65, scale: 1.02 + rand() * 0.35, collidable: "hard", hitWidth: 0.18 });
               seg.props.push({ type: "oak", offset: 1.58 + rand() * 0.65, scale: 1.02 + rand() * 0.35, collidable: "hard", hitWidth: 0.18 });
@@ -685,6 +686,45 @@
       }
     }
 
+    // Build closed-loop normalized 2D minimap points from integrated track curvature
+    const mapSamples = 220;
+    const rawPts = [];
+    let mx = 0;
+    let my = 0;
+    let heading = -Math.PI / 2;
+    const stepSeg = segments.length / mapSamples;
+    for (let s = 0; s < mapSamples; s++) {
+      const idx = Math.min(segments.length - 1, Math.floor(s * stepSeg));
+      rawPts.push({ x: mx, y: my });
+      // Sum curvature over this sample window
+      const nextIdx = Math.min(segments.length, Math.floor((s + 1) * stepSeg));
+      for (let k = idx; k < nextIdx; k++) {
+        heading += segments[k].curve * 0.0022;
+        mx += Math.cos(heading);
+        my += Math.sin(heading);
+      }
+    }
+    // Smooth linear closure so the circuit forms a clean closed loop
+    const endDx = mx;
+    const endDy = my;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < rawPts.length; i++) {
+      const t = i / rawPts.length;
+      rawPts[i].x -= endDx * t;
+      rawPts[i].y -= endDy * t;
+      if (rawPts[i].x < minX) minX = rawPts[i].x;
+      if (rawPts[i].x > maxX) maxX = rawPts[i].x;
+      if (rawPts[i].y < minY) minY = rawPts[i].y;
+      if (rawPts[i].y > maxY) maxY = rawPts[i].y;
+    }
+    const cx = (minX + maxX) * 0.5;
+    const cy = (minY + maxY) * 0.5;
+    const span = Math.max(1, maxX - minX, maxY - minY);
+    const mapPoints = rawPts.map((p) => ({
+      x: ((p.x - cx) / span) * 2,
+      y: ((p.y - cy) / span) * 2,
+    }));
+
     return {
       config: cfg,
       segments,
@@ -693,6 +733,7 @@
       finishIndex,
       finishZ: finishIndex * SEGMENT_LENGTH,
       totalLength,
+      mapPoints,
     };
   }
 

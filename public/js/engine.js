@@ -168,8 +168,11 @@
         speed: 0,
         maxSpeed: 11200,
         lean: 0,
+        leanVel: 0,
         airY: 0,
         airVy: 0,
+        suspY: 0,
+        suspVy: 0,
         prevRoadVy: 0,
         hp: 100,
         nitro: 65,
@@ -437,74 +440,107 @@
         if (r.speed > 4500) r.nitro = Math.min(100, r.nitro + 5.2 * dt);
       }
 
-      // Slipstream draft
-      let draftBonus = 1.0;
-      if (nearest && nearest.z > r.z && nearest.z - r.z < 1100 && Math.abs(nearest.x - r.x) < 0.3) {
-        draftBonus = 1.06;
+      // Slipstream draft (cuts aerodynamic drag by 35% when tucked behind a car or rival!)
+      let drafting = false;
+      if (nearest) {
+        const dzNear = loopDeltaZ(nearest.z, r.z, trackLen);
+        if (dzNear > 0 && dzNear < 1200 && Math.abs(nearest.x - r.x) < 0.32) {
+          drafting = true;
+        }
       }
 
-      // Acceleration & braking
-      const effectiveMax = (r.nitroActive ? r.maxSpeed * 1.28 : r.maxSpeed) * draftBonus;
+      // Realistic Torque Curve + Aerodynamic Drag (v^2) + Slope Gravity + Downhill Overspeed
+      const downhillBonus = smoothSlope < -0.02 ? Math.min(1.08, 1 + -smoothSlope * 0.45) : 1.0;
+      const effectiveMax = (r.nitroActive ? r.maxSpeed * 1.28 : r.maxSpeed) * (drafting ? 1.07 : 1.0) * downhillBonus;
+      const vRatio = r.speed / Math.max(1, r.maxSpeed);
+      const aeroDrag = (drafting ? 0.65 : 1.0) * 1950 * vRatio * vRatio;
+      const hillGravity = -smoothSlope * 2100;
+
       if (r.finished) {
         r.speed = Math.max(2800, r.speed - 3800 * dt);
       } else if (inp.brake) {
-        r.speed = Math.max(0, r.speed - 10500 * dt);
+        // Front/rear brake deceleration + suspension dive
+        const brakeGrip = Math.abs(r.x) > 1.05 ? 0.72 : 1.0;
+        r.speed = Math.max(0, r.speed - (11200 * brakeGrip + aeroDrag) * dt);
+        r.suspVy -= 42 * dt;
       } else if (inp.gas) {
-        const ratio = r.speed / Math.max(1, effectiveMax);
-        const baseAccel = r.nitroActive ? 9600 : 5800 * (1.18 - ratio * 0.45);
-        const hillAccel = -smoothSlope * 1400;
-        r.speed = Math.max(0, Math.min(effectiveMax, r.speed + (baseAccel + hillAccel) * dt));
+        // 6-speed torque curve: strong low/mid-end pull, tapering at top-end against aero drag
+        const torqueMult = r.nitroActive ? 1.68 : 0.78 + 0.55 * Math.sin(Math.min(1, vRatio) * Math.PI * 0.85);
+        const engineForce = 6800 * torqueMult;
+        r.speed = Math.max(0, Math.min(effectiveMax, r.speed + (engineForce - aeroDrag + hillGravity) * dt));
+        if (r.nitroActive) r.suspVy += 28 * dt; // Rear squat under nitro
       } else {
-        r.speed = Math.max(0, r.speed - 2200 * dt);
+        r.speed = Math.max(0, r.speed - (1400 + aeroDrag - hillGravity * 0.6) * dt);
       }
 
-      // Graded Off-Road Shoulder Friction
+      // Graded Off-Road Shoulder Friction & Suspension Chatter
       const absX = Math.abs(r.x);
-      if (absX > 1.04 && r.airY <= 2) {
-        const drag = absX > 1.26 ? 6500 : 2800;
-        const cap = absX > 1.26 ? 5400 : 8000;
+      const offRoad = absX > 1.04 && r.airY <= 2;
+      if (offRoad) {
+        const drag = absX > 1.26 ? 6800 : 3000;
+        const cap = absX > 1.26 ? 5400 : 8100;
         if (r.speed > cap) {
           r.speed = Math.max(cap, r.speed - drag * dt);
         }
-        if (r.isHuman && r.speed > 3000 && Math.random() < 0.45) {
+        r.suspVy += (Math.random() - 0.5) * 180 * dt;
+        if (r.isHuman && r.speed > 3000 && Math.random() < 0.48) {
           this._spawnFx(r.id, 0.5 + (Math.random() - 0.5) * 0.14, 0.85, (Math.random() - 0.5) * 0.4, -0.35, "#c2a378", 5, 0.35);
         }
       }
 
-      // Hill-Crest Airborne Jump Physics
+      // Hill-Crest Airborne Jump Physics + Vertical Suspension Spring-Damper
       const currentRoadVy = smoothSlope * r.speed;
       if (r.airY <= 0) {
         const crestDrop = r.prevRoadVy - currentRoadVy;
-        if (crestDrop > 1050 && r.speed > 7600) {
-          r.airVy = Math.min(1150, crestDrop * 0.62);
+        if (crestDrop > 1050 && r.speed > 7400) {
+          r.airVy = Math.min(1200, crestDrop * 0.64);
           r.airY = 4;
+        }
+        // Tar crack subtle bump
+        if (seg.hasCrack && r.speed > 4000 && Math.random() < 0.25) {
+          r.suspVy -= 18;
         }
       } else {
         r.airY += r.airVy * dt;
         r.airVy -= 3400 * dt;
         if (r.airY <= 0) {
+          const impactVy = -r.airVy;
           r.airY = 0;
           r.airVy = 0;
+          r.suspVy = -Math.min(190, impactVy * 0.22);
           if (r.isHuman) {
-            r.shakeTimer = Math.max(r.shakeTimer, 0.08);
+            r.shakeTimer = Math.max(r.shakeTimer, 0.09);
             this._sendHaptic(r, "nitro");
           }
         }
       }
       r.prevRoadVy = currentRoadVy;
 
-      // Silky-Smooth Motorcycle Steering & Curve Feel!
+      // Spring-damper suspension integration
+      const suspAccel = -140 * r.suspY - 14 * r.suspVy;
+      r.suspVy += suspAccel * dt;
+      r.suspY = Math.max(-14, Math.min(12, r.suspY + r.suspVy * dt));
+
+      // Counter-Steering Lean-Angle Inertia & Traction-Circle Lateral Grip
       const speedRatio = Math.min(1.2, r.speed / r.maxSpeed);
       const rawSteer = inp.steer;
       const shapedSteer =
-        Math.sign(rawSteer) * (0.38 * Math.abs(rawSteer) + 0.62 * rawSteer * rawSteer);
+        Math.sign(rawSteer) * (0.40 * Math.abs(rawSteer) + 0.60 * rawSteer * rawSteer);
 
-      const leanRate = r.airY > 5 ? 4.5 : 9.5;
-      r.lean += (shapedSteer - r.lean) * Math.min(1, leanRate * dt);
+      // Gyroscopic stability makes lean build slightly heavier at 160mph, snappier at 70mph
+      const leanStiffness = r.airY > 5 ? 28 : 95 - speedRatio * 22;
+      const leanDamping = r.airY > 5 ? 7 : 15.5;
+      const leanAccel = (shapedSteer - r.lean) * leanStiffness - r.leanVel * leanDamping;
+      r.leanVel += leanAccel * dt;
+      r.lean = Math.max(-1.05, Math.min(1.05, r.lean + r.leanVel * dt));
 
-      // Balanced steering authority (1.48) vs gentle centrifugal curve drift (0.25)
-      const turnAuthority = 1.48 * Math.max(0.32, Math.min(1.0, speedRatio * 1.15));
-      const centrifugal = smoothCurve * 0.25 * speedRatio * speedRatio;
+      // Traction circle: hard braking while leaned or riding on dirt reduces lateral tire grip
+      let tireGrip = 1.0;
+      if (offRoad) tireGrip *= 0.72;
+      if (inp.brake && Math.abs(r.lean) > 0.45) tireGrip *= 0.76;
+
+      const turnAuthority = 1.50 * tireGrip * Math.max(0.32, Math.min(1.0, speedRatio * 1.15));
+      const centrifugal = smoothCurve * (0.26 / Math.max(0.68, tireGrip)) * speedRatio * speedRatio;
 
       r.x += (r.lean * turnAuthority - centrifugal + r.vx) * dt;
       r.vx *= Math.pow(0.035, dt);
@@ -1007,7 +1043,7 @@
       // 2. Unified Aspect-Ratio Projection Math (Natural 16:9 highway proportions in 1P, 2P, 3P & 4P!)
       const fov = player.nitroActive ? 104 : 95;
       const cameraDepth = 1 / Math.tan(((fov / 2) * Math.PI) / 180);
-      const cameraHeight = 980 + player.airY * 0.55;
+      const cameraHeight = 980 + player.airY * 0.55 + player.suspY * 0.65;
       const drawDistance = 155;
 
       const projW = Math.min(W * 1.12, viewH * 1.85);
@@ -1100,6 +1136,14 @@
         const sh2 = w2 * 0.22;
         drawQuad(ctx, x1 - w1 - sh1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - sh2, y2, seg.color.shoulder);
         drawQuad(ctx, x1 + w1, y1, x1 + w1 + sh1, y1, x2 + w2 + sh2, y2, x2 + w2, y2, seg.color.shoulder);
+
+        // Red/White Apex Rumble Curbs on sharp curves
+        if (seg.color.curb) {
+          const cw1 = w1 * 0.065;
+          const cw2 = w2 * 0.065;
+          drawQuad(ctx, x1 - w1 - cw1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - cw2, y2, seg.color.curb);
+          drawQuad(ctx, x1 + w1, y1, x1 + w1 + cw1, y1, x2 + w2 + cw2, y2, x2 + w2, y2, seg.color.curb);
+        }
 
         // Solid Seamless Highway Asphalt
         drawQuad(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, seg.color.road);
@@ -1424,7 +1468,23 @@
       const blinkHide = player.invulnTimer > 0 && Math.floor(this.time * 16) % 2 === 0;
 
       if (!blinkHide) {
-        global.RoadSprites.drawBiker(ctx, W * 0.5, viewH * 0.96 + vib, playerSpriteScale, {
+        if (cfg.citySkyline && !player.crashed) {
+          ctx.save();
+          const hGrad = ctx.createLinearGradient(W * 0.5, viewH * 0.85, W * 0.5, horizonY + 12);
+          hGrad.addColorStop(0, "rgba(254, 249, 195, 0.24)");
+          hGrad.addColorStop(0.55, "rgba(224, 242, 254, 0.09)");
+          hGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+          ctx.fillStyle = hGrad;
+          ctx.beginPath();
+          ctx.moveTo(W * 0.5 - 24 * playerSpriteScale, viewH * 0.85);
+          ctx.lineTo(W * 0.5 + 24 * playerSpriteScale, viewH * 0.85);
+          ctx.lineTo(W * 0.5 + W * 0.16 + player.lean * 60, horizonY + 12);
+          ctx.lineTo(W * 0.5 - W * 0.16 + player.lean * 60, horizonY + 12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        global.RoadSprites.drawBiker(ctx, W * 0.5, viewH * 0.96 + vib - player.suspY * 0.9, playerSpriteScale, {
           color: player.color,
           accent: player.accent,
           lean: player.lean,
@@ -1467,6 +1527,7 @@
 
       // 6. Iconic Original Road Rash Rear-View Mirrors (shows approaching riders & cops behind!)
       this._renderRearViewMirror(ctx, W, player);
+      this._renderMinimap(ctx, W, viewH, player);
 
       // 7. Combat & Event Popups
       for (const pop of this.popups) {
@@ -1491,6 +1552,93 @@
       ctx.strokeStyle = player.color;
       ctx.lineWidth = 2;
       ctx.strokeRect(1, 1, W - 2, H - 2);
+
+      ctx.restore();
+    }
+
+    _renderMinimap(ctx, W, viewH, player) {
+      const pts = this.track.mapPoints;
+      if (!pts || pts.length < 4) return;
+      const compact = W < 700 || viewH < 320;
+      const box = compact ? 74 : 112;
+      const pad = 10;
+      const x0 = pad;
+      const y0 = pad;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 12, 24, 0.72)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x0, y0, box, box, 8);
+      } else {
+        ctx.rect(x0, y0, box, box);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      const cx = x0 + box * 0.5;
+      const cy = y0 + box * 0.5;
+      const rad = box * 0.37;
+
+      // Track outline
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const px = cx + pts[i].x * rad;
+        const py = cy + pts[i].y * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(15, 23, 42, 0.95)";
+      ctx.lineWidth = compact ? 5 : 6.5;
+      ctx.stroke();
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = compact ? 2 : 2.6;
+      ctx.stroke();
+
+      // Start/Finish marker
+      const fIdx = Math.floor((this.track.finishZ / this.track.totalLength) * pts.length) % pts.length;
+      const fp = pts[fIdx];
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(cx + fp.x * rad - 3, cy + fp.y * rad - 3, 6, 6);
+
+      // Rival & Cop dots
+      for (const r of this.racers) {
+        if (r === player) continue;
+        const frac = (((r.z % this.track.totalLength) + this.track.totalLength) % this.track.totalLength) / this.track.totalLength;
+        const idx = Math.floor(frac * pts.length) % pts.length;
+        const pt = pts[idx];
+        const rx = cx + pt.x * rad;
+        const ry = cy + pt.y * rad;
+        ctx.beginPath();
+        if (r.isCop) {
+          ctx.fillStyle = Math.floor(this.time * 10) % 2 === 0 ? "#ef4444" : "#38bdf8";
+          ctx.arc(rx, ry, compact ? 2.6 : 3.4, 0, Math.PI * 2);
+        } else if (r.isHuman) {
+          ctx.fillStyle = r.color;
+          ctx.arc(rx, ry, compact ? 3 : 3.8, 0, Math.PI * 2);
+        } else {
+          ctx.fillStyle = "rgba(226, 232, 240, 0.68)";
+          ctx.arc(rx, ry, compact ? 1.8 : 2.3, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+
+      // Current player pulsing dot
+      const pFrac = (((player.z % this.track.totalLength) + this.track.totalLength) % this.track.totalLength) / this.track.totalLength;
+      const pIdx = Math.floor(pFrac * pts.length) % pts.length;
+      const pp = pts[pIdx];
+      const px = cx + pp.x * rad;
+      const py = cy + pp.y * rad;
+      ctx.beginPath();
+      ctx.arc(px, py, compact ? 4 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = player.color;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
 
       ctx.restore();
     }

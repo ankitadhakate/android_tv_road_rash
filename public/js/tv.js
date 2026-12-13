@@ -147,13 +147,45 @@
     });
   }
 
+  const trackMapCache = new Map();
+  function getTrackMapPoints(idx) {
+    if (!trackMapCache.has(idx)) {
+      const built = window.RoadTracks.buildTrack(idx);
+      trackMapCache.set(idx, built.mapPoints || []);
+    }
+    return trackMapCache.get(idx);
+  }
+
   function renderTracks() {
     trackListEl.innerHTML = "";
     window.RoadTracks.TRACKS.forEach((tr, idx) => {
       const btn = document.createElement("button");
       btn.className = "track-btn" + (idx === selectedTrack ? " selected" : "");
+      btn.style.display = "flex";
+      btn.style.alignItems = "center";
+      btn.style.justifyContent = "space-between";
+      btn.style.gap = "10px";
       const totalMi = (tr.miles * selectedLaps).toFixed(1);
-      btn.innerHTML = `<div class="track-title">${tr.name} <span style="color:#ffe066;font-size:0.82rem">· ${totalMi} MI</span></div><div class="track-sub">${tr.subtitle}</div>`;
+      btn.innerHTML = `<div><div class="track-title">${tr.name} <span style="color:#ffe066;font-size:0.82rem">· ${totalMi} MI</span></div><div class="track-sub">${tr.subtitle}</div></div><canvas width="46" height="46" style="flex:0 0 46px;border-radius:6px;background:rgba(6,10,20,0.65);border:1px solid rgba(148,163,184,0.28)"></canvas>`;
+      const cv = btn.querySelector("canvas");
+      const pts = getTrackMapPoints(idx);
+      if (cv && pts.length > 3) {
+        const c = cv.getContext("2d");
+        const cx = 23, cy = 23, rad = 17;
+        c.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const px = cx + pts[i].x * rad;
+          const py = cy + pts[i].y * rad;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.strokeStyle = idx === selectedTrack ? "#fde047" : "#94a3b8";
+        c.lineWidth = 2.4;
+        c.stroke();
+        c.fillStyle = "#ef4444";
+        c.fillRect(cx + pts[0].x * rad - 2, cy + pts[0].y * rad - 2, 4, 4);
+      }
       btn.addEventListener("click", () => {
         audio.unlock();
         selectTrack(idx);

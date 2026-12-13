@@ -73,35 +73,40 @@
         ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1.5, i % 5 === 0 ? 2 : 1.5);
       }
     } else {
-      // Seamless tileable sunlit cumulus cloud clusters (zero wrap seam!)
+      // Seamless tileable 32-bit sunlit cumulus cloud clusters (merged offscreen so zero overlap rings!)
+      const cloudCanvas = makeCanvas(160, 76);
+      const cctx = cloudCanvas.getContext("2d");
       const drawCloud = (cx, cy, sc) => {
+        cctx.clearRect(0, 0, 160, 76);
         const puffs = [
-          { dx: 0, dy: 0, r: 34 * sc },
-          { dx: -30 * sc, dy: 6 * sc, r: 26 * sc },
-          { dx: 32 * sc, dy: 7 * sc, r: 25 * sc },
-          { dx: -54 * sc, dy: 12 * sc, r: 19 * sc },
-          { dx: 54 * sc, dy: 12 * sc, r: 18 * sc },
+          { dx: -44, dy: 8, r: 20 },
+          { dx: 44, dy: 9, r: 19 },
+          { dx: -22, dy: 2, r: 26 },
+          { dx: 24, dy: 3, r: 25 },
+          { dx: 0, dy: -4, r: 32 },
         ];
+        cctx.fillStyle = "#b8b4c8";
         for (const pf of puffs) {
-          const g = ctx.createRadialGradient(
-            cx + pf.dx, cy + pf.dy - pf.r * 0.25, pf.r * 0.1,
-            cx + pf.dx, cy + pf.dy, pf.r
-          );
-          g.addColorStop(0, "rgba(255, 250, 240, 0.34)");
-          g.addColorStop(0.6, "rgba(255, 230, 200, 0.16)");
-          g.addColorStop(1, "rgba(255, 210, 175, 0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(cx + pf.dx, cy + pf.dy, pf.r, 0, Math.PI * 2);
-          ctx.fill();
+          cctx.beginPath();
+          cctx.arc(80 + pf.dx, 40 + pf.dy + 4, pf.r, 0, Math.PI * 2);
+          cctx.fill();
         }
+        cctx.fillStyle = "#fff8ec";
+        for (const pf of puffs) {
+          cctx.beginPath();
+          cctx.arc(80 + pf.dx, 40 + pf.dy, pf.r * 0.93, 0, Math.PI * 2);
+          cctx.fill();
+        }
+        ctx.save();
+        ctx.globalAlpha = 0.38;
+        ctx.drawImage(cloudCanvas, cx - 80 * sc, cy - 40 * sc, 160 * sc, 76 * sc);
+        ctx.restore();
       };
       for (let i = 0; i < 8; i++) {
         const cx = ((i * 165 + cfg.id * 97 + 60) % W);
-        const cy = 44 + (i % 3) * 34;
+        const cy = 42 + (i % 3) * 30;
         const sc = 0.85 + (i % 3) * 0.28;
         drawCloud(cx, cy, sc);
-        // Mirror across seam if near left/right edge for 100% seamless tiling
         if (cx < 120) drawCloud(cx + W, cy, sc);
         if (cx > W - 120) drawCloud(cx - W, cy, sc);
       }
@@ -120,7 +125,7 @@
     ctx.arc(sunX, sunY, 170, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4. Distant Layered Mountain Ridges (Seamless tileable horizontally across W!)
+    // 4. Distant Layered Mountain Ridges with Faceted Sunlit/Shadowed Slopes!
     if (cfg.citySkyline) {
       const bW = 28;
       for (let bx = 0; bx < W; bx += bW) {
@@ -136,7 +141,7 @@
         }
       }
     } else {
-      const drawRidge = (baseH, amp, colTop, colBot, seed, snow) => {
+      const drawRidge = (baseH, amp, colTop, colBot, seed, snow, treeLine) => {
         const pts = [];
         const rGrad = ctx.createLinearGradient(0, H - baseH - amp, 0, H);
         rGrad.addColorStop(0, colTop);
@@ -159,18 +164,50 @@
         ctx.closePath();
         ctx.fill();
 
+        // Faceted ridge shading: slopes facing sun get warm highlight, away get cool shadow
+        ctx.save();
+        ctx.clip();
+        for (let i = 0; i < pts.length - 1; i++) {
+          const pA = pts[i];
+          const pB = pts[i + 1];
+          const slope = pB.y - pA.y;
+          if (Math.abs(slope) > 0.35) {
+            ctx.fillStyle = slope < 0
+              ? "rgba(255, 245, 210, 0.11)"
+              : "rgba(10, 14, 30, 0.18)";
+            ctx.beginPath();
+            ctx.moveTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+            ctx.lineTo(pB.x + 18, H);
+            ctx.lineTo(pA.x - 10, H);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
         if (snow) {
-          // Smooth continuous snow line clipped inside the mountain silhouette!
-          ctx.save();
-          ctx.clip();
           const snowLineY = H - baseH - amp * 0.58;
           const sGrad = ctx.createLinearGradient(0, H - baseH - amp, 0, snowLineY + 14);
-          sGrad.addColorStop(0, "rgba(248, 250, 252, 0.92)");
-          sGrad.addColorStop(0.7, "rgba(226, 232, 240, 0.75)");
+          sGrad.addColorStop(0, "rgba(248, 250, 252, 0.94)");
+          sGrad.addColorStop(0.7, "rgba(226, 232, 240, 0.76)");
           sGrad.addColorStop(1, "rgba(226, 232, 240, 0)");
           ctx.fillStyle = sGrad;
           ctx.fillRect(0, 0, W, snowLineY + 14);
-          ctx.restore();
+        }
+        ctx.restore();
+
+        // Distant foothill tree-line silhouette
+        if (treeLine) {
+          ctx.fillStyle = shadeHex(colBot, -16);
+          for (let i = 0; i < pts.length; i += 2) {
+            const p = pts[i];
+            const th = 4 + ((i * 7) % 5);
+            ctx.beginPath();
+            ctx.moveTo(p.x - 3, p.y + 2);
+            ctx.lineTo(p.x, p.y - th);
+            ctx.lineTo(p.x + 3, p.y + 2);
+            ctx.fill();
+          }
         }
       };
 
@@ -180,7 +217,8 @@
         shadeHex(cfg.mountainColor, 18),
         cfg.mountainColor,
         cfg.id * 1.9 + 0.4,
-        !!cfg.snowCaps
+        !!cfg.snowCaps,
+        false
       );
       drawRidge(
         18,
@@ -188,7 +226,8 @@
         shadeHex(cfg.foothillColor, 14),
         cfg.foothillColor,
         cfg.id * 3.1 + 2.2,
-        false
+        false,
+        cfg.propSet !== "coast"
       );
     }
 
