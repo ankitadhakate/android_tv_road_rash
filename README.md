@@ -9,11 +9,12 @@ Authentic 32-bit era 2.5D **Road Rash** split-screen multiplayer racing & combat
   - Classic **Road Rash Bottom Cockpit Instrument Cluster** with analog RPM/MPH dials, 6-speed gear indicator, weapon badge, and **live Opponent Duel Stamina Meter**.
   - Smooth sub-segment 3D road & entity interpolation, hill-crest **airborne jumps**, atmospheric horizon fog, breakable curve signs, and double-yellow California highway markings.
 - **Smooth Mobile Handlebar Controls (`/controller`)**:
-  - **Continuous Analog Touch-Slider Steering** (slide smoothly for precision lane holding, or tap left/right) + optional **Tilt-to-Steer**.
+  - **3 Steering Modes** (`SLIDER` continuous analog handlebar, `BUTTONS` tap left/right, or `TILT` accelerometer).
+  - **Configurable Laps (1–5 Laps)** from both the TV lobby and phone controller.
   - **Auto-Aim Melee & Weapon Stealing**: Press **PUNCH** next to an armed rival (`CLUB` or `CHAIN`) while they swing or are weakened to **steal their weapon**!
   - **Heavy Side Kick**: Boot rival bikers sideways across lanes into oncoming traffic or roadside trees.
   - Automatic slot reconnection if a phone screen locks or refreshes.
-- **4 California Courses**: *Pacific Coast (3.4 MI)*, *Sierra Nevada (3.8 MI)*, *Napa Valley (3.6 MI)*, and *Peninsula Night (4.0 MI)*.
+- **4 Full-Length Multi-Zone California Courses**: *Pacific Coast (8.4 MI)*, *Sierra Nevada (9.6 MI)*, *Napa Valley (8.8 MI)*, and *Peninsula Night (10.2 MI)* — each featuring 5 evolving scenic zones (ocean surf, coastal cliffs, snow passes, vineyards, towns, bridges, overhead highway gantries, and guardrails).
 
 ---
 

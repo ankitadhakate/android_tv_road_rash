@@ -510,10 +510,14 @@
       r.vx *= Math.pow(0.035, dt);
       r.x = Math.max(-1.75, Math.min(1.75, r.x));
 
-      // Steel Guardrail Deflection on sharp curves (sparks & keeps bike on highway!)
-      if (seg.guardrailSide !== 0 && r.airY < 18) {
-        const gs = seg.guardrailSide;
-        if ((gs === -1 && r.x < -1.08) || (gs === 1 && r.x > 1.08)) {
+      // Steel Guardrail / Bridge Parapet / Cliff & Jersey Wall Deflection (sparks & keeps bike on highway!)
+      const barrierSide =
+        seg.isBridge ? (r.x < 0 ? -1 : 1) : seg.guardrailSide !== 0 ? seg.guardrailSide : seg.wallSide;
+      if (barrierSide !== 0 && r.airY < 18) {
+        const hitLeft = (barrierSide === -1 || barrierSide === 2) && r.x < -1.08;
+        const hitRight = (barrierSide === 1 || barrierSide === 2) && r.x > 1.08;
+        if (hitLeft || hitRight) {
+          const gs = hitLeft ? -1 : 1;
           r.x = gs * 1.05;
           r.vx = -gs * 1.1;
           r.speed *= 0.92;
@@ -1004,7 +1008,7 @@
       const fov = player.nitroActive ? 104 : 95;
       const cameraDepth = 1 / Math.tan(((fov / 2) * Math.PI) / 180);
       const cameraHeight = 980 + player.airY * 0.55;
-      const drawDistance = 135;
+      const drawDistance = 155;
 
       const projW = Math.min(W * 1.12, viewH * 1.85);
 
@@ -1056,10 +1060,31 @@
         const x1 = seg.p1.screen.x, y1 = seg.p1.screen.y + 0.6, w1 = seg.p1.screen.w;
         const x2 = seg.p2.screen.x, y2 = seg.p2.screen.y - 0.4, w2 = seg.p2.screen.w;
 
-        // Terrain / Grass band (strictly above yBot so it NEVER overwrites closer road!)
+        // Terrain / Grass / Water band (strictly above yBot so it NEVER overwrites closer road!)
         if (bandH > 0) {
           ctx.fillStyle = seg.color.grass;
           ctx.fillRect(0, yTop, W, bandH);
+          // Roadside Ocean / River / Bay Water!
+          if (seg.waterSide !== 0) {
+            const shEdgeL = Math.max(0, x1 - w1 * 1.24);
+            const shEdgeR = Math.min(W, x1 + w1 * 1.24);
+            ctx.fillStyle = cfg.waterColor || "#155494";
+            if (seg.waterSide === -1 || seg.waterSide === 2) {
+              ctx.fillRect(0, yTop, shEdgeL, bandH);
+              if (seg.index % 3 === 0 && bandH > 1) {
+                ctx.fillStyle = cfg.waterFoam || "rgba(186,230,253,0.45)";
+                ctx.fillRect(Math.max(0, shEdgeL - w1 * 0.25), yTop, w1 * 0.14, Math.max(1, bandH * 0.55));
+                ctx.fillStyle = cfg.waterColor || "#155494";
+              }
+            }
+            if (seg.waterSide === 1 || seg.waterSide === 2) {
+              ctx.fillRect(shEdgeR, yTop, W - shEdgeR, bandH);
+              if (seg.index % 3 === 1 && bandH > 1) {
+                ctx.fillStyle = cfg.waterFoam || "rgba(186,230,253,0.45)";
+                ctx.fillRect(shEdgeR + w1 * 0.12, yTop, w1 * 0.14, Math.max(1, bandH * 0.55));
+              }
+            }
+          }
           // Lambert Hill-Slope Lighting: uphill catches warm sun, downhill dips into cool shadow!
           if (Math.abs(seg.shade) > 0.04) {
             ctx.fillStyle =
@@ -1129,6 +1154,33 @@
             }
           }
 
+          // Town Crosswalk Zebra Stripes
+          if (seg.isCrosswalk && bandH > 1) {
+            for (let cw = -0.82; cw <= 0.82; cw += 0.24) {
+              drawQuad(
+                ctx,
+                x1 + w1 * (cw - 0.06), y1,
+                x1 + w1 * (cw + 0.06), y1,
+                x2 + w2 * (cw + 0.06), y2,
+                x2 + w2 * (cw - 0.06), y2,
+                "rgba(248, 250, 252, 0.88)"
+              );
+            }
+          }
+
+          // Glowing Night Cat's-Eye Lane Reflectors
+          if (seg.reflectors && seg.index % 4 === 0 && bandH > 1) {
+            const ry = (y1 + y2) * 0.5;
+            const rw = Math.max(1.5, w1 * 0.012);
+            ctx.fillStyle = "#fde047";
+            ctx.fillRect((x1 + x2) * 0.5 - rw, ry - 1, rw * 2, Math.max(1.5, bandH * 0.4));
+            ctx.fillStyle = "#e2e8f0";
+            for (const lf of [-0.5, 0.5]) {
+              const rx = (x1 + x2) * 0.5 + ((w1 + w2) * 0.5) * lf;
+              ctx.fillRect(rx - rw * 0.7, ry - 1, rw * 1.4, Math.max(1.5, bandH * 0.35));
+            }
+          }
+
           // Weathered Asphalt Tar Cracks for surface realism
           if (seg.hasCrack && bandH > 1) {
             ctx.strokeStyle = "rgba(12, 13, 18, 0.35)";
@@ -1156,8 +1208,8 @@
         }
 
         // Smooth Atmospheric Distance Haze on Far Segments
-        if (n > 72 && bandH > 0) {
-          const fogAlpha = Math.min(0.65, ((n - 72) / (drawDistance - 72)) * 0.65);
+        if (n > 84 && bandH > 0) {
+          const fogAlpha = Math.min(0.65, ((n - 84) / (drawDistance - 84)) * 0.65);
           const [fr, fg, fb] = cfg.fogRgb;
           ctx.fillStyle = `rgba(${fr},${fg},${fb},${fogAlpha.toFixed(3)})`;
           ctx.fillRect(0, yTop, W, bandH);
@@ -1220,6 +1272,78 @@
             const pw = Math.max(1.5, 6 * propScale);
             ctx.fillStyle = "#475569";
             ctx.fillRect(gx1 - pw / 2, s1.y - gh1, pw, gh1);
+          }
+        }
+
+        // Roadside Cliff / Granite Canyon Walls & Concrete Jersey Barriers!
+        if (seg.wallSide !== 0) {
+          const sides = seg.wallSide === 2 ? [-1, 1] : [seg.wallSide];
+          for (const ws of sides) {
+            const wx1 = s1.x + s1.w * (ws * 1.24);
+            const wx2 = s2.x + s2.w * (ws * 1.24);
+            if (seg.wallType === "jersey") {
+              const jh1 = 46 * propScale;
+              const jh2 = 46 * propScale2;
+              const jcol = seg.index % 2 === 0 ? "#64748b" : "#788598";
+              drawQuad(ctx, wx1, s1.y, wx1, s1.y - jh1, wx2, s2.y - jh2, wx2, s2.y, jcol);
+              drawQuad(ctx, wx1, s1.y - jh1, wx1 + ws * 10 * propScale, s1.y - jh1, wx2 + ws * 10 * propScale2, s2.y - jh2, wx2, s2.y - jh2, "#94a3b8");
+            } else {
+              const ch1 = (seg.wallType === "granite" ? 310 : 250) * propScale;
+              const ch2 = (seg.wallType === "granite" ? 310 : 250) * propScale2;
+              const baseCol = seg.wallType === "granite"
+                ? (seg.index % 2 === 0 ? "#4b5563" : "#3f4754")
+                : (seg.index % 2 === 0 ? "#7c5c3e" : "#6b4e33");
+              const topCol = seg.wallType === "granite" ? "#6b7280" : "#9a7652";
+              const outX1 = ws > 0 ? W : 0;
+              const outX2 = ws > 0 ? W : 0;
+              drawQuad(ctx, wx1, s1.y, outX1, s1.y - ch1 * 0.85, outX2, s2.y - ch2 * 0.85, wx2, s2.y, baseCol);
+              drawQuad(ctx, wx1, s1.y - ch1 * 0.72, wx1, s1.y - ch1, wx2, s2.y - ch2, wx2, s2.y - ch2 * 0.72, topCol);
+            }
+          }
+        }
+
+        // Wooden Ranch / Vineyard Split-Rail Fences!
+        if (seg.fenceSide !== 0 && propScale > 0.03) {
+          const sides = seg.fenceSide === 2 ? [-1, 1] : [seg.fenceSide];
+          for (const fs of sides) {
+            const fx1 = s1.x + s1.w * (fs * 1.24);
+            const fx2 = s2.x + s2.w * (fs * 1.24);
+            const fh1 = 52 * propScale;
+            const fh2 = 52 * propScale2;
+            const rThick1 = Math.max(1, 7 * propScale);
+            const rThick2 = Math.max(1, 7 * propScale2);
+            drawQuad(ctx, fx1, s1.y - fh1 * 0.85, fx1, s1.y - fh1 * 0.85 + rThick1, fx2, s2.y - fh2 * 0.85 + rThick2, fx2, s2.y - fh2 * 0.85, "#92400e");
+            drawQuad(ctx, fx1, s1.y - fh1 * 0.45, fx1, s1.y - fh1 * 0.45 + rThick1, fx2, s2.y - fh2 * 0.45 + rThick2, fx2, s2.y - fh2 * 0.45, "#78350f");
+            if (seg.index % 3 === 0 && fh1 > 3) {
+              const pw = Math.max(1.5, 7 * propScale);
+              ctx.fillStyle = "#5c2d0c";
+              ctx.fillRect(fx1 - pw / 2, s1.y - fh1, pw, fh1);
+            }
+          }
+        }
+
+        // Bridge Parapets & Overhead Steel Truss Beams!
+        if (seg.isBridge) {
+          for (const bs of [-1, 1]) {
+            const bx1 = s1.x + s1.w * (bs * 1.18);
+            const bx2 = s2.x + s2.w * (bs * 1.18);
+            const bh1 = 62 * propScale;
+            const bh2 = 62 * propScale2;
+            const railCol = seg.bridgeStyle === "suspension" ? "#c2410c" : seg.bridgeStyle === "stone" ? "#9ca3af" : "#64748b";
+            drawQuad(ctx, bx1, s1.y, bx1, s1.y - bh1, bx2, s2.y - bh2, bx2, s2.y, railCol);
+            if (seg.bridgeStyle === "truss" && seg.index % 4 === 0 && bh1 > 4) {
+              const pw = Math.max(2, 10 * propScale);
+              const th = 220 * propScale;
+              ctx.fillStyle = "#475569";
+              ctx.fillRect(bx1 - pw / 2, s1.y - th, pw, th);
+            }
+          }
+          if (seg.bridgeStyle === "truss" && seg.index % 8 === 0 && propScale > 0.04) {
+            const lx = s1.x - s1.w * 1.18;
+            const rx = s1.x + s1.w * 1.18;
+            const th = 220 * propScale;
+            ctx.fillStyle = "#334155";
+            ctx.fillRect(lx, s1.y - th, rx - lx, Math.max(2, 14 * propScale));
           }
         }
 

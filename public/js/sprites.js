@@ -1531,6 +1531,201 @@
         ctx.fillStyle = "#f8fafc";
         ctx.fillRect(px + 5, -62, 20, 18);
       }
+    } else if (type === "motel") {
+      c = makeCanvas(400, 240);
+      ctx = c.getContext("2d");
+      ctx.translate(200, 232);
+      // 2-story California retro motel
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(-170, -165, 340, 165);
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(-176, -176, 352, 16);
+      // Balcony & railing
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(-170, -88, 340, 10);
+      ctx.fillStyle = "#0f172a";
+      for (let rx = -160; rx <= 160; rx += 22) {
+        ctx.fillRect(rx, -108, 3, 20);
+      }
+      ctx.fillRect(-170, -108, 340, 3);
+      // Doors & glowing room windows
+      for (const wx of [-130, -45, 40, 115]) {
+        ctx.fillStyle = "#0ea5e9";
+        ctx.fillRect(wx, -68, 28, 68);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(wx + 32, -62, 26, 34);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(wx, -154, 26, 46);
+      }
+      // Neon MOTEL sign on roof
+      ctx.fillStyle = "#1e293b";
+      roundRect(ctx, -78, -222, 156, 42, 6);
+      ctx.fill();
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = "#fef08a";
+      ctx.font = "900 26px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("MOTEL", 0, -192);
+    } else if (type === "diner") {
+      c = makeCanvas(380, 230);
+      ctx = c.getContext("2d");
+      ctx.translate(190, 222);
+      // Chrome & red neon highway diner
+      ctx.fillStyle = "#cbd5e1";
+      roundRect(ctx, -165, -135, 330, 135, 10);
+      ctx.fill();
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(-165, -142, 330, 22);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(-165, -118, 330, 8);
+      // Big glass front windows
+      for (const wx of [-140, -52, 36, 110]) {
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(wx, -96, 56, 54);
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(wx, -96, 56, 54);
+      }
+      // Neon DINER roof sign
+      ctx.fillStyle = "#0f172a";
+      roundRect(ctx, -84, -202, 168, 48, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = "#f43f5e";
+      ctx.font = "900 30px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("DINER", 0, -168);
+    } else if (type === "vineyard") {
+      c = makeCanvas(190, 130);
+      ctx = c.getContext("2d");
+      ctx.translate(95, 122);
+      // Wooden trellis posts & crossbars
+      ctx.fillStyle = "#78350f";
+      ctx.fillRect(-68, -78, 10, 78);
+      ctx.fillRect(58, -78, 10, 78);
+      ctx.fillRect(-72, -64, 144, 6);
+      ctx.fillRect(-72, -38, 144, 5);
+      // Lush grapevine foliage
+      for (let vx = -60; vx <= 60; vx += 24) {
+        ctx.fillStyle = "#15803d";
+        ctx.beginPath();
+        ctx.arc(vx, -56, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath();
+        ctx.arc(vx - 5, -62, 14, 0, Math.PI * 2);
+        ctx.fill();
+        // Purple grape cluster
+        ctx.fillStyle = "#6b21a8";
+        ctx.beginPath();
+        ctx.arc(vx + 4, -36, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (type === "cactus") {
+      c = makeCanvas(120, 170);
+      ctx = c.getContext("2d");
+      ctx.translate(60, 164);
+      ctx.fillStyle = "#15803d";
+      roundRect(ctx, -11, -136, 22, 136, 10);
+      ctx.fill();
+      // Left & right arms
+      roundRect(ctx, -40, -104, 16, 46, 7);
+      ctx.fill();
+      roundRect(ctx, -40, -72, 32, 16, 6);
+      ctx.fill();
+      roundRect(ctx, 24, -88, 16, 42, 7);
+      ctx.fill();
+      roundRect(ctx, 8, -60, 32, 16, 6);
+      ctx.fill();
+      ctx.fillStyle = "#22c55e";
+      ctx.fillRect(-4, -128, 6, 118);
+    } else if (type === "snow_pine") {
+      c = makeCanvas(170, 290);
+      ctx = c.getContext("2d");
+      ctx.translate(85, 282);
+      ctx.fillStyle = "#4a2c18";
+      ctx.fillRect(-13, -46, 26, 46);
+      const tiers = [
+        { y: -40, w: 72, h: 86, col: "#14532d" },
+        { y: -102, w: 60, h: 80, col: "#166534" },
+        { y: -162, w: 46, h: 72, col: "#15803d" },
+        { y: -214, w: 30, h: 60, col: "#16a34a" },
+      ];
+      for (const t of tiers) {
+        ctx.fillStyle = t.col;
+        ctx.beginPath();
+        ctx.moveTo(0, t.y - t.h);
+        ctx.lineTo(-t.w, t.y);
+        ctx.lineTo(t.w, t.y);
+        ctx.closePath();
+        ctx.fill();
+        // Snow cap on top half of each bough
+        ctx.fillStyle = "#f1f5f9";
+        ctx.beginPath();
+        ctx.moveTo(0, t.y - t.h);
+        ctx.lineTo(-t.w * 0.56, t.y - t.h * 0.44);
+        ctx.lineTo(0, t.y - t.h * 0.54);
+        ctx.lineTo(t.w * 0.56, t.y - t.h * 0.44);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (type === "cone") {
+      c = makeCanvas(56, 72);
+      ctx = c.getContext("2d");
+      ctx.translate(28, 68);
+      ctx.fillStyle = "#ea580c";
+      ctx.fillRect(-20, -8, 40, 8);
+      ctx.fillStyle = "#f97316";
+      ctx.beginPath();
+      ctx.moveTo(-6, -58);
+      ctx.lineTo(6, -58);
+      ctx.lineTo(15, -8);
+      ctx.lineTo(-15, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(-9, -40);
+      ctx.lineTo(9, -40);
+      ctx.lineTo(11, -26);
+      ctx.lineTo(-11, -26);
+      ctx.closePath();
+      ctx.fill();
+    } else if (type === "hydrant") {
+      c = makeCanvas(56, 78);
+      ctx = c.getContext("2d");
+      ctx.translate(28, 72);
+      ctx.fillStyle = "#b91c1c";
+      ctx.fillRect(-13, -10, 26, 10);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-10, -48, 20, 38);
+      ctx.fillRect(-16, -40, 32, 12);
+      ctx.beginPath();
+      ctx.arc(0, -48, 11, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(-4, -64, 8, 6);
+    } else if (type === "bridge_tower") {
+      c = makeCanvas(240, 440);
+      ctx = c.getContext("2d");
+      ctx.translate(120, 434);
+      // Steel suspension bridge tower (San Francisco / Bay style)
+      ctx.fillStyle = "#c2410c";
+      ctx.fillRect(-74, -410, 24, 410);
+      ctx.fillRect(50, -410, 24, 410);
+      // Cross braces
+      for (const by of [-110, -210, -310, -395]) {
+        ctx.fillRect(-74, by, 148, 20);
+      }
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(-62, -416, 6, 0, Math.PI * 2);
+      ctx.arc(62, -416, 6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     propCache.set(key, c);
@@ -1573,6 +1768,65 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("FINISH", 0, -pillarH + bannerH * 0.52);
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (prop.type === "bridge_tower") {
+      const span = roadScreenW * 2.38;
+      const towerH = 460 * scale;
+      const legW = Math.max(4, 28 * scale);
+      if (towerH < 8) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = "#c2410c";
+      ctx.fillRect(-span / 2 - legW, -towerH, legW, towerH);
+      ctx.fillRect(span / 2, -towerH, legW, towerH);
+      // Horizontal steel crossbeams above traffic
+      for (const frac of [0.58, 0.78, 0.96]) {
+        const by = -towerH * frac;
+        ctx.fillRect(-span / 2 - legW, by, span + legW * 2, Math.max(3, 20 * scale));
+      }
+      // Aviation warning beacons on top
+      if (towerH > 35) {
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(-span / 2 - legW / 2, -towerH - 4 * scale, Math.max(2, 5 * scale), 0, Math.PI * 2);
+        ctx.arc(span / 2 + legW / 2, -towerH - 4 * scale, Math.max(2, 5 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    if (prop.type === "gantry") {
+      const span = roadScreenW * 2.25;
+      const pillarH = 340 * scale;
+      const pillarW = Math.max(4, 22 * scale);
+      if (pillarH < 8) return;
+      ctx.save();
+      ctx.translate(x, y);
+      // Galvanized steel truss legs & overhead beam
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(-span / 2 - pillarW, -pillarH, pillarW, pillarH);
+      ctx.fillRect(span / 2, -pillarH, pillarW, pillarH);
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(-span / 2 - pillarW, -pillarH + 10 * scale, span + pillarW * 2, Math.max(3, 18 * scale));
+      // Classic Interstate Green Highway Signboard
+      const signW = span * 0.78;
+      const signH = Math.max(10, 82 * scale);
+      ctx.fillStyle = "#15803d";
+      ctx.fillRect(-signW / 2, -pillarH - signH * 0.15, signW, signH);
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = Math.max(1, 4 * scale);
+      ctx.strokeRect(-signW / 2 + 4 * scale, -pillarH - signH * 0.15 + 4 * scale, signW - 8 * scale, signH - 8 * scale);
+      if (signH > 20) {
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `900 ${Math.round(signH * 0.42)}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(prop.variant || "CA HWY 1", 0, -pillarH + signH * 0.35);
       }
       ctx.restore();
       return;
